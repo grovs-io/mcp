@@ -22,6 +22,7 @@ import {
   handleArchiveCampaign,
 } from "./tools/handlers.js";
 import { slugify, extractPath } from "./tools/utils.js";
+import { registerInsightTools } from "./tools/insights.js";
 
 export type ToolExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
 
@@ -455,6 +456,8 @@ export function createServer(): McpServer {
     ({ project_id, campaign_id }, extra) =>
       runWithAuth(extra, (token) => handleArchiveCampaign(token, project_id, campaign_id)),
   );
+
+  registerInsightTools(server);
 
   return server;
 }

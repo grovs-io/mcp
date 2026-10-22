@@ -145,6 +145,23 @@ Copy `.env.example` to `.env` for local development.
 | `archive_campaign` | Archive a campaign and deactivate its links |
 | `configure_redirects` | Set per-platform redirect behavior (App Store, Play Store, web) |
 | `configure_sdk` | Configure iOS/Android SDK settings (bundle ID, team ID, etc.) |
+| `query_metric` | Any metric by any dimension, as a series, compared with the previous period |
+| `get_key_metrics` | Headline numbers: installs, opens, users, revenue, ARPU |
+| `get_retention` | Day-1/7/30 retention with a cohort trend |
+| `list_event_fields` | Built-in event fields and the project's custom property keys |
+| `get_field_values` | Values seen for a field (custom event names, property values) |
+| `search_events` | Recent individual events, identifiers removed |
+| `list_dashboards` | Saved analytics dashboards and their widgets |
+| `create_dashboard` | Save a dashboard of metric widgets for the team |
+| `list_segments` | Saved audience segments and their size (Enterprise) |
+| `get_segment_fields` | Segment condition catalogue (Enterprise) |
+| `estimate_segment` | Size a segment definition without saving it (Enterprise) |
+| `create_segment` | Save an audience segment (Enterprise) |
+| `get_segment_breakdown` | Split a segment by platform, country, version, source, campaign, property (Enterprise) |
+| `list_messaging_campaigns` | Push campaigns, in-app messages and journeys (Enterprise) |
+| `get_messaging_report` | Delivery, views, clicks, survey answers, journey progress, A/B results (Enterprise) |
+
+Personal identifiers (visitor, device, session, SDK ids) and identity-like custom properties are never returned. Requests are rate limited per token: 120/min overall, 30/min for analytics, segment and report calls.
 
 ## Architecture
 

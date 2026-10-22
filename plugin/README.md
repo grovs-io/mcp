@@ -31,9 +31,19 @@ Create deep links with social previews, tags, custom data, and redirect override
 **Try:** "Create a deep link for our summer sale that opens the promotions screen"
 
 ### grovs-analytics
-View link performance — overview metrics, top links, and per-link analytics.
+Any metric by any dimension over time and against the previous period, retention, custom events, and saved dashboards.
 
-**Try:** "How are my deep links performing this month?"
+**Try:** "How did installs grow last month by country?"
+
+### grovs-audience
+Define, size and break down audience segments (Enterprise).
+
+**Try:** "How many iOS users in Germany checked out twice this month?"
+
+### grovs-engagement
+Reports for push campaigns, in-app messages, surveys and journeys, including A/B results (Enterprise).
+
+**Try:** "How did last week's push campaign do?"
 
 ### grovs-manage-links
 Search, view, update, and archive your existing links.
@@ -72,6 +82,14 @@ The plugin connects to the Grovs MCP server which provides these tools:
 | `archive_campaign` | Archive a campaign and deactivate its links |
 | `configure_redirects` | Set redirect behavior for a project |
 | `configure_sdk` | Configure iOS/Android SDK settings |
+| `query_metric` | Any metric by any dimension, as a series, vs the previous period |
+| `get_key_metrics` | Headline numbers for a period |
+| `get_retention` | Day-1/7/30 retention |
+| `list_event_fields` / `get_field_values` | Discover custom events, properties and their values |
+| `search_events` | Recent individual events, identifiers removed |
+| `list_dashboards` / `create_dashboard` | Saved analytics dashboards |
+| `list_segments` / `get_segment_fields` / `estimate_segment` / `create_segment` / `get_segment_breakdown` | Audience segments (Enterprise) |
+| `list_messaging_campaigns` / `get_messaging_report` | Push, in-app and journey reports (Enterprise) |
 
 ## Links
 

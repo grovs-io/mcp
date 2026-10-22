@@ -9,9 +9,35 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public errorCode?: string,
+    public retryAfter?: number,
   ) {
     super(message);
     this.name = "ApiError";
+  }
+}
+
+// Turns the backend's error_code into advice the model can act on.
+function errorMessage(
+  msg: string,
+  code: string | undefined,
+  retryAfter: number | undefined,
+): string {
+  switch (code) {
+    case "rate_limited":
+      return `Rate limited by Grovs. Wait ${retryAfter ?? 60}s before calling again.`;
+    case "clickhouse_unavailable":
+      return "Grovs analytics are temporarily unavailable. Try again in a few minutes.";
+    case "segment_busy":
+      return `${msg} Wait a few seconds and retry.`;
+    case "query_too_heavy":
+    case "retention_window_exceeded":
+    case "heavy_filter_in_cold":
+      return `${msg} Narrow the date range or drop a filter.`;
+    case "field_not_allowed":
+      return `${msg} Identifiers and identity-like properties are not exposed through MCP.`;
+    default:
+      return msg;
   }
 }
 
@@ -20,6 +46,7 @@ async function request(
   path: string,
   token: string,
   body?: unknown,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
 ): Promise<unknown> {
   let res: Response;
   try {
@@ -29,7 +56,7 @@ async function request(
         Authorization: `Bearer ${token}`,
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch (err) {
@@ -50,11 +77,14 @@ async function request(
   }
 
   if (!res.ok) {
-    const msg =
-      (data as Record<string, unknown>).error ||
-      (data as Record<string, unknown>).message ||
-      res.statusText;
-    throw new ApiError(res.status, String(msg));
+    const obj = (data ?? {}) as Record<string, unknown>;
+    const msg = String(obj.error || obj.message || res.statusText);
+    const code = typeof obj.error_code === "string" ? obj.error_code : undefined;
+    const header = res.headers?.get?.("Retry-After");
+    // Retry-After may also be an HTTP date; a non-number falls back to the default wait.
+    const headerSeconds = header && Number.isFinite(Number(header)) ? Number(header) : undefined;
+    const retryAfter = typeof obj.retry_after === "number" ? obj.retry_after : headerSeconds;
+    throw new ApiError(res.status, errorMessage(msg, code, retryAfter), code, retryAfter);
   }
 
   return data;
@@ -97,7 +127,11 @@ export interface CreateLinkData {
   campaign_id?: number;
 }
 
-export async function createLink(token: string, projectId: string, data: CreateLinkData): Promise<unknown> {
+export async function createLink(
+  token: string,
+  projectId: string,
+  data: CreateLinkData,
+): Promise<unknown> {
   return request(
     "POST",
     `/api/v1/mcp/links?project_id=${encodeURIComponent(projectId)}`,
@@ -140,7 +174,11 @@ export async function updateLink(
   );
 }
 
-export async function archiveLink(token: string, projectId: string, linkId: number): Promise<unknown> {
+export async function archiveLink(
+  token: string,
+  projectId: string,
+  linkId: number,
+): Promise<unknown> {
   return request(
     "DELETE",
     `/api/v1/mcp/links/${encodeURIComponent(linkId)}?project_id=${encodeURIComponent(projectId)}`,
@@ -156,7 +194,11 @@ export interface SearchLinksParams {
   sort_order?: string;
 }
 
-export async function searchLinks(token: string, projectId: string, params: SearchLinksParams): Promise<unknown> {
+export async function searchLinks(
+  token: string,
+  projectId: string,
+  params: SearchLinksParams,
+): Promise<unknown> {
   return request(
     "POST",
     `/api/v1/mcp/links/search?project_id=${encodeURIComponent(projectId)}`,
@@ -212,7 +254,11 @@ export interface TopLinksParams {
   limit?: number;
 }
 
-export async function getTopLinks(token: string, projectId: string, params: TopLinksParams): Promise<unknown> {
+export async function getTopLinks(
+  token: string,
+  projectId: string,
+  params: TopLinksParams,
+): Promise<unknown> {
   return request(
     "POST",
     `/api/v1/mcp/analytics/top_links?project_id=${encodeURIComponent(projectId)}`,
@@ -251,7 +297,11 @@ export async function configureSdk(
 
 // --- Campaigns ---
 
-export async function createCampaign(token: string, projectId: string, name: string): Promise<unknown> {
+export async function createCampaign(
+  token: string,
+  projectId: string,
+  name: string,
+): Promise<unknown> {
   return request(
     "POST",
     `/api/v1/mcp/campaigns?project_id=${encodeURIComponent(projectId)}`,
@@ -285,10 +335,181 @@ export async function searchCampaigns(
   );
 }
 
-export async function archiveCampaign(token: string, projectId: string, campaignId: number): Promise<unknown> {
+export async function archiveCampaign(
+  token: string,
+  projectId: string,
+  campaignId: number,
+): Promise<unknown> {
   return request(
     "DELETE",
     `/api/v1/mcp/campaigns/${encodeURIComponent(campaignId)}?project_id=${encodeURIComponent(projectId)}`,
     token,
   );
 }
+
+// --- Project-scoped routes (analytics, dashboards, audience, engagement) ---
+
+// Segment materialization and breakdowns may take 40s each on the backend.
+const SLOW_TIMEOUT_MS = 90_000;
+
+function projectPost(
+  token: string,
+  projectId: string,
+  path: string,
+  body: object = {},
+  timeoutMs?: number,
+): Promise<unknown> {
+  return request(
+    "POST",
+    `/api/v1/mcp/projects/${encodeURIComponent(projectId)}/${path}`,
+    token,
+    body,
+    timeoutMs,
+  );
+}
+
+export type Filter = {
+  field: string;
+  operator: "is" | "is_not" | "contains";
+  value: string | string[];
+};
+
+export interface DateRange {
+  start_date?: string;
+  end_date?: string;
+  platform?: string;
+}
+
+export interface MetricQueryParams extends DateRange {
+  metric: string;
+  group_by?: string;
+  granularity?: string;
+  compare?: boolean;
+  limit?: number;
+  filters?: Filter[];
+}
+
+export const queryMetric = (token: string, projectId: string, params: MetricQueryParams) =>
+  projectPost(token, projectId, "analytics/query", params);
+
+export const getKeyMetrics = (token: string, projectId: string, params: DateRange) =>
+  projectPost(token, projectId, "analytics/key-metrics", params);
+
+export const getRetention = (
+  token: string,
+  projectId: string,
+  params: DateRange & { granularity?: string },
+) => projectPost(token, projectId, "analytics/retention", params);
+
+export const listEventFields = (token: string, projectId: string, params: DateRange) =>
+  projectPost(token, projectId, "analytics/events/fields", params);
+
+export const getFieldValues = (
+  token: string,
+  projectId: string,
+  params: DateRange & { field: string; q?: string },
+) => projectPost(token, projectId, "analytics/events/field-values", params);
+
+export const searchEvents = (
+  token: string,
+  projectId: string,
+  params: {
+    start_date?: string;
+    end_date?: string;
+    filters?: Filter[];
+    search?: string;
+    limit?: number;
+  },
+) => projectPost(token, projectId, "analytics/events", params);
+
+export const listDashboards = (token: string, projectId: string) =>
+  projectPost(token, projectId, "dashboards/list");
+
+export interface WidgetInput {
+  title: string;
+  viz: string;
+  size: string;
+  query: {
+    metric: string;
+    group_by?: string;
+    granularity?: string;
+    compare?: boolean;
+    limit?: number;
+  };
+  filters: Filter[];
+}
+
+export const createDashboard = (
+  token: string,
+  projectId: string,
+  name: string,
+  widgets: WidgetInput[],
+) => projectPost(token, projectId, "dashboards", { name, widgets });
+
+export const listSegments = (token: string, projectId: string) =>
+  projectPost(token, projectId, "segments/list");
+
+export const getSegmentFields = (token: string, projectId: string) =>
+  projectPost(token, projectId, "segments/fields");
+
+export const estimateSegment = (token: string, projectId: string, definition: object) =>
+  projectPost(token, projectId, "segments/estimate", { definition }, SLOW_TIMEOUT_MS);
+
+export const createSegment = (
+  token: string,
+  projectId: string,
+  name: string,
+  definition: object,
+  description?: string,
+) => projectPost(token, projectId, "segments", { name, definition, description }, SLOW_TIMEOUT_MS);
+
+export const getSegmentBreakdown = (
+  token: string,
+  projectId: string,
+  segmentId: string,
+  by: string,
+) =>
+  projectPost(
+    token,
+    projectId,
+    `segments/${encodeURIComponent(segmentId)}/breakdown`,
+    { by },
+    SLOW_TIMEOUT_MS,
+  );
+
+export type MessagingType = "push" | "in_app" | "journey";
+
+const MESSAGING_PATH: Record<MessagingType, string> = {
+  push: "push_campaigns",
+  in_app: "in_app_campaigns",
+  journey: "journeys",
+};
+
+export const listMessaging = (
+  token: string,
+  projectId: string,
+  type: MessagingType,
+  params: { status?: string; limit?: number; after?: string },
+) => projectPost(token, projectId, `${MESSAGING_PATH[type]}/list`, params);
+
+export const getMessaging = (
+  token: string,
+  projectId: string,
+  type: Exclude<MessagingType, "journey">,
+  id: string,
+) => projectPost(token, projectId, `${MESSAGING_PATH[type]}/${encodeURIComponent(id)}`);
+
+export const getMessagingSection = (
+  token: string,
+  projectId: string,
+  type: MessagingType,
+  id: string,
+  section: "report" | "experiment" | "comments",
+  params: { from?: string; to?: string },
+) =>
+  projectPost(
+    token,
+    projectId,
+    `${MESSAGING_PATH[type]}/${encodeURIComponent(id)}/${section}`,
+    params,
+  );

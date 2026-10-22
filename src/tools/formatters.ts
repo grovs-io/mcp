@@ -81,11 +81,18 @@ export function formatStatus(data: Obj): string {
   lines.push(`| Project | Instance ID | Prod Project ID | Test Project ID | Prod Domain |`);
   lines.push(`|---------|-------------|-----------------|-----------------|-------------|`);
 
+  const featureLines: string[] = [];
   for (const inst of instances) {
     const prod = inst.production as Obj | null;
     const test = inst.test as Obj | null;
     const name = prod ? val(prod.name) : val(inst.name);
     lines.push(`| ${name} | ${val(inst.id)} | ${val(prod?.id)} | ${val(test?.id)} | ${val(prod?.domain)} |`);
+
+    const features = inst.features as Obj | undefined;
+    if (features && typeof features === "object") {
+      const on = Object.entries(features).filter(([, v]) => v).map(([k]) => k);
+      featureLines.push(`- ${name} (${val(inst.id)}): ${on.join(", ") || "none"}`);
+    }
 
     const usage = inst.usage as Obj | undefined;
     if (usage && usage.quota_exceeded && !usage.has_subscription) {
@@ -93,6 +100,10 @@ export function formatStatus(data: Obj): string {
       lines.push(`WARNING: Usage exceeded (${val(usage.current_mau)}/${val(usage.mau_limit)} MAU). Your deep links are not working.`);
       lines.push(`Subscribe to a paid plan to restore service.`);
     }
+  }
+
+  if (featureLines.length > 0) {
+    lines.push(``, `Features available (analytics, segments, push_campaigns, in_app, journeys):`, ...featureLines);
   }
 
   return lines.join("\n");
