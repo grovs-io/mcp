@@ -126,7 +126,7 @@ export function createServer(): McpServer {
           .string()
           .optional()
           .describe(
-            "Custom URL path slug (e.g. 'summer-sale') — auto-generated from name if omitted",
+            "Custom URL path slug (e.g. 'summer-sale'), auto-generated from name if omitted",
           ),
         title: z.string().optional().describe("Preview title shown when link is shared"),
         subtitle: z.string().optional().describe("Preview subtitle shown when link is shared"),

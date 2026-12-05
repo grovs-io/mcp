@@ -13,7 +13,7 @@ description: Answer product questions with Grovs analytics. Headline numbers, me
    - "X by Y" or trends: `query_metric` with `metric`, `group_by`, `granularity` (day, week or month) and `compare: true` for the previous period.
 3. **Filter on a value you don't know exactly.** Call `list_event_fields` to see the field names, then `list_event_field_values` (use `q` to search) to get the exact values. Then pass them in `filters` as `{field, operator, value}`. Operators are `is`, `is_not` and `contains`.
 4. **Retention questions.** Call `get_retention`. It gives day 1, day 7 and day 30 retention and the median churn day.
-5. **Save a view.** Call `create_dashboard` with widgets that use the same queries (`metric`, `group_by`, `granularity`, `limit`, `compare`) and no dates. The dashboard picks the date range. Try each query with `query_metric` first.
+5. **Save a view.** Call `create_dashboard` with widgets that use the same queries (`metric`, `group_by`, `granularity`, `limit`, `compare`) and no dates. Each widget needs a `title` and can take `viz`, `size` and `filters`. The dashboard picks the date range. Try each query with `query_metric` first.
 
 Use `search_events` only when the user wants to look at individual events.
 
