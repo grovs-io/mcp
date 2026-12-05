@@ -43,18 +43,75 @@ export function formatStatus(data: Obj): string {
     lines.push(
       `| ${name} | ${val(inst.id)} | ${val(prod?.id)} | ${val(test?.id)} | ${val(prod?.domain)} |`,
     );
+  }
 
-    const usage = inst.usage as Obj | undefined;
-    if (usage && usage.quota_exceeded && !usage.has_subscription) {
-      lines.push(``);
-      lines.push(
-        `WARNING: Usage exceeded (${val(usage.current_mau)}/${val(usage.mau_limit)} MAU). Your deep links are not working.`,
-      );
-      lines.push(`Subscribe to a paid plan to restore service.`);
-    }
+  for (const inst of instances) {
+    lines.push(``);
+    lines.push(...instanceNotes(inst));
   }
 
   return lines.join("\n");
+}
+
+const FEATURE_NAMES: Record<string, string> = {
+  analytics: "analytics",
+  segments: "segments",
+  push_campaigns: "push campaigns",
+  in_app: "in-app messages",
+  journeys: "journeys",
+};
+const APP_NAMES: Record<string, string> = {
+  ios: "iOS",
+  android: "Android",
+  web: "Web",
+  desktop: "Desktop",
+};
+
+function instanceNotes(inst: Obj): string[] {
+  const notes: string[] = [];
+  const name = val((inst.production as Obj | null)?.name ?? inst.name);
+  notes.push(`**${name}** (URI scheme: ${val(inst.uri_scheme)})`);
+
+  const features = (inst.features as Obj | undefined) ?? {};
+  const on = Object.keys(FEATURE_NAMES)
+    .filter((k) => features[k])
+    .map((k) => FEATURE_NAMES[k]);
+  notes.push(`Features: ${on.length ? on.join(", ") : "none"}`);
+
+  const configs = (inst.configurations as Obj | undefined) ?? {};
+  const apps = Object.keys(APP_NAMES)
+    .filter((k) => configs[k])
+    .map((k) => APP_NAMES[k]);
+  notes.push(`Apps configured: ${apps.length ? apps.join(", ") : "none yet: run configure_sdk"}`);
+
+  for (const [label, key] of [
+    ["Prod", "production"],
+    ["Test", "test"],
+  ] as const) {
+    const p = inst[key] as Obj | null;
+    if (!p) continue;
+    if (!p.has_redirect_config) {
+      notes.push(
+        `${label} project has no redirect configuration yet: run configure_redirects before creating links`,
+      );
+    } else if (!p.has_links) {
+      notes.push(`${label} project has no links yet: use create_link`);
+    }
+  }
+
+  const usage = inst.usage as Obj | undefined;
+  if (usage) {
+    if (usage.current_mau === null || usage.current_mau === undefined) {
+      notes.push(`MAU: unavailable right now`);
+    }
+    if (usage.quota_exceeded && !usage.has_subscription) {
+      notes.push(
+        `WARNING: Usage exceeded (${val(usage.current_mau)}/${val(usage.mau_limit)} MAU). Your deep links are not working.`,
+      );
+      notes.push(`Subscribe to a paid plan to restore service.`);
+    }
+  }
+  return notes;
 }
 
 // ── get_usage ──
@@ -209,6 +266,11 @@ function formatMetricBlock(m: Obj, label: string): string {
     `  App opens: ${val(m.app_opens)} | New users: ${val(m.new_users)} | Returning: ${val(m.returning_users)} (${pct(m.returning_rate)})`,
   );
   lines.push(`  Reinstalls: ${val(m.reinstalls)} | Referred: ${val(m.referred_users)}`);
+  if (m.link_views != null || m.link_driven_installs != null || m.organic_users != null) {
+    lines.push(
+      `  Link views: ${val(m.link_views)} | Link-driven installs: ${val(m.link_driven_installs)} | Organic users: ${val(m.organic_users)}`,
+    );
+  }
   if (Number(m.revenue) > 0 || Number(m.units_sold) > 0) {
     lines.push(
       `  Revenue: ${cents(m.revenue)} | Units sold: ${val(m.units_sold)} | Cancellations: ${val(m.cancellations)}`,
@@ -236,11 +298,13 @@ export function formatAnalyticsOverview(data: Obj): string {
     lines.push(formatMetricBlock(current, "Current period"));
     lines.push(``);
   }
-  if (previous) {
+  if (metrics.previous_available === false) {
+    lines.push(`Previous period: not available (outside your plan's data retention).`);
+  } else if (previous) {
     lines.push(formatMetricBlock(previous, "Previous period"));
   }
 
-  if (!current && !previous) {
+  if (!current && !previous && metrics.previous_available !== false) {
     lines.push("No data for this period.");
   }
 
@@ -265,12 +329,12 @@ export function formatLinkAnalytics(data: Obj): string {
   const entries = Object.values(metrics);
 
   for (const m of entries as Obj[]) {
-    lines.push(`Views: ${val(m.view)} | Opens: ${val(m.open)} | Installs: ${val(m.install)}`);
+    lines.push(`Views: ${num(m.view)} | Opens: ${num(m.open)} | Installs: ${num(m.install)}`);
     lines.push(
-      `Reinstalls: ${val(m.reinstall)} | Reactivations: ${val(m.reactivation)} | App opens: ${val(m.app_open)}`,
+      `Reinstalls: ${num(m.reinstall)} | Reactivations: ${num(m.reactivation)} | App opens: ${num(m.app_open)}`,
     );
     lines.push(
-      `Referred users: ${val(m.user_referred)} | Avg engagement: ${val(m.avg_engagement_time)}s`,
+      `Referred users: ${num(m.user_referred)} | Avg engagement: ${num(m.avg_engagement_time)}s`,
     );
   }
 
@@ -283,7 +347,7 @@ export function formatTopLinks(data: Obj): string {
   const lines: string[] = [];
   const links = expectArray(data, "links", lines);
 
-  lines.push(`# Top Links`);
+  lines.push(`# Top Links (ranked by installs)`);
   lines.push(``);
 
   if (!links || links.length === 0) {
@@ -291,15 +355,21 @@ export function formatTopLinks(data: Obj): string {
     return lines.join("\n");
   }
 
-  lines.push(`| # | Name | Path | Views | Opens | Installs |`);
-  lines.push(`|---|------|------|-------|-------|----------|`);
-
-  for (let i = 0; i < links.length; i++) {
-    const l = links[i];
-    lines.push(
-      `| ${i + 1} | ${val(l.name)} | ${val(l.path)} | ${val(l.views)} | ${val(l.opens)} | ${val(l.installs)} |`,
-    );
-  }
+  lines.push(
+    ...table(
+      ["#", "ID", "Name", "Path", "Installs", "Opens", "Views", "Reinstalls"],
+      links.map((l, i) => [
+        i + 1,
+        l.id ?? (l.link as Obj | undefined)?.id,
+        l.name,
+        l.path,
+        l.installs,
+        l.opens,
+        l.views,
+        l.reinstalls,
+      ]),
+    ),
+  );
 
   return lines.join("\n");
 }
