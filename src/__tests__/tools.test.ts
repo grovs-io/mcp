@@ -26,6 +26,7 @@ vi.mock("../api-client.js", () => ({
       this.name = "ApiError";
     }
   },
+  HEAVY_TIMEOUT_MS: 95_000,
   getStatus: vi.fn(),
   getUsage: vi.fn(),
   createProject: vi.fn(),

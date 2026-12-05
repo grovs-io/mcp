@@ -259,6 +259,7 @@ export async function getAnalyticsOverview(
     `/api/v1/mcp/analytics/overview?project_id=${encodeURIComponent(projectId)}`,
     token,
     params,
+    { timeoutMs: HEAVY_TIMEOUT_MS },
   );
 }
 
@@ -278,6 +279,7 @@ export async function getLinkAnalytics(
     `/api/v1/mcp/analytics/link?project_id=${encodeURIComponent(projectId)}`,
     token,
     params,
+    { timeoutMs: HEAVY_TIMEOUT_MS },
   );
 }
 
@@ -298,6 +300,7 @@ export async function getTopLinks(
     `/api/v1/mcp/analytics/top_links?project_id=${encodeURIComponent(projectId)}`,
     token,
     params,
+    { timeoutMs: HEAVY_TIMEOUT_MS },
   );
 }
 

@@ -6,7 +6,7 @@ import { val, num, pct, cents, date, expectKey, expectArray, table } from "./for
 import { projectId, listLimit, after, reportFrom, reportTo, assertReportRange } from "./schemas.js";
 import type { Obj } from "./utils.js";
 
-const heavy = () => ({ timeoutMs: HEAVY_TIMEOUT_MS });
+const heavy = { timeoutMs: HEAVY_TIMEOUT_MS };
 const ENTERPRISE = " Enterprise Edition only: check get_status features.";
 const enc = encodeURIComponent;
 
@@ -356,7 +356,7 @@ export async function handleInAppReport(
         a.project_id,
         `in_app_campaigns/${enc(a.campaign_id)}/report`,
         body,
-        heavy(),
+        heavy,
       ),
       formatInAppReport,
     ),
@@ -381,7 +381,7 @@ export async function handleInAppComments(
         a.project_id,
         `in_app_campaigns/${enc(a.campaign_id)}/comments`,
         body,
-        heavy(),
+        heavy,
       ),
       formatComments,
     ),
@@ -405,7 +405,7 @@ export async function handleJourneyReport(
         a.project_id,
         `journeys/${enc(a.journey_id)}/report`,
         { from: a.from, to: a.to },
-        heavy(),
+        heavy,
       ),
       formatJourneyReport,
     ),
@@ -423,7 +423,7 @@ export async function handleExperiment(
     a.project_id,
     `${base}/${enc(a.campaign_id)}/experiment`,
     { from: a.from, to: a.to },
-    heavy(),
+    heavy,
   );
   return success(
     format(data, (o) => {

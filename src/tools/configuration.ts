@@ -82,7 +82,12 @@ function platformBlock(
   enabled?: boolean,
 ): Obj | undefined {
   if (url === undefined && appstore === undefined && enabled === undefined) return undefined;
-  return defined({ variation, fallback_url: url, appstore: appstore ?? false, enabled: enabled ?? true });
+  return defined({
+    variation,
+    fallback_url: url,
+    appstore: appstore ?? false,
+    enabled: enabled ?? true,
+  });
 }
 
 export function buildRedirectRequests(a: RedirectArgs): Obj[] {
@@ -107,8 +112,12 @@ export function buildRedirectRequests(a: RedirectArgs): Obj[] {
     nonEmpty({
       ios: platformBlock(variation, a.ios_fallback_url, a.ios_open_app_store, a.ios_enabled) ?? {},
       android:
-        platformBlock(variation, a.android_fallback_url, a.android_open_app_store, a.android_enabled) ??
-        {},
+        platformBlock(
+          variation,
+          a.android_fallback_url,
+          a.android_open_app_store,
+          a.android_enabled,
+        ) ?? {},
     });
   const phone = {
     ...mobile("phone"),

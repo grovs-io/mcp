@@ -210,6 +210,20 @@ describe("URL encoding", () => {
     expect(mockFetch.mock.calls[0][0]).toContain("project_id=p%261");
   });
 
+  it("uses the heavy timeout for the legacy analytics routes", async () => {
+    const spy = vi.spyOn(AbortSignal, "timeout");
+    for (const fn of [
+      () => getAnalyticsOverview("tok", "p1", {}),
+      () => getLinkAnalytics("tok", "p1", { path: "/x" }),
+      () => getTopLinks("tok", "p1", {}),
+    ]) {
+      spy.mockClear();
+      await fn();
+      expect(spy).toHaveBeenCalledWith(HEAVY_TIMEOUT_MS);
+    }
+    spy.mockRestore();
+  });
+
   it("encodes across all endpoints that take projectId", async () => {
     const calls: Array<[string, () => Promise<unknown>]> = [
       ["searchLinks", () => searchLinks("tok", "p=1", {})],
