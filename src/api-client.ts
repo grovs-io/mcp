@@ -5,14 +5,38 @@ function baseUrl(): string {
   return process.env.GROVS_API_URL || DEFAULT_BASE_URL;
 }
 
+export const HEAVY_TIMEOUT_MS = 95_000;
+
+export interface RequestOptions {
+  timeoutMs?: number;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code?: string,
+    public retryAfter?: number,
   ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+function errorFrom(res: Response, data: Record<string, unknown>): ApiError {
+  const code = typeof data.error_code === "string" ? data.error_code : undefined;
+  const header = res.headers?.get?.("Retry-After");
+  const retryRaw = data.retry_after ?? header;
+  const retryAfter = retryRaw === undefined || retryRaw === null ? undefined : Number(retryRaw);
+  if (code === "rate_limited") {
+    const wait =
+      retryAfter !== undefined && !Number.isNaN(retryAfter)
+        ? ` Try again in ${retryAfter} seconds.`
+        : " Try again shortly.";
+    return new ApiError(res.status, `Grovs rate limit reached.${wait}`, code, retryAfter);
+  }
+  const msg = data.error || data.message || res.statusText;
+  return new ApiError(res.status, String(msg), code, retryAfter);
 }
 
 async function request(
@@ -20,7 +44,9 @@ async function request(
   path: string,
   token: string,
   body?: unknown,
+  opts: RequestOptions = {},
 ): Promise<unknown> {
+  const timeoutMs = opts.timeoutMs ?? REQUEST_TIMEOUT_MS;
   let res: Response;
   try {
     res = await fetch(`${baseUrl()}${path}`, {
@@ -29,12 +55,12 @@ async function request(
         Authorization: `Bearer ${token}`,
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === "TimeoutError") {
-      throw new ApiError(0, "Request timed out");
+      throw new ApiError(0, `Request timed out after ${Math.round(timeoutMs / 1000)}s`);
     }
     throw new ApiError(0, `Network error: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -49,15 +75,34 @@ async function request(
     throw new ApiError(res.status, "Invalid JSON response from server");
   }
 
-  if (!res.ok) {
-    const msg =
-      (data as Record<string, unknown>).error ||
-      (data as Record<string, unknown>).message ||
-      res.statusText;
-    throw new ApiError(res.status, String(msg));
-  }
-
+  if (!res.ok) throw errorFrom(res, data as Record<string, unknown>);
   return data;
+}
+
+const UNAVAILABLE =
+  "This feature is not available on this Grovs server (it may need the Enterprise Edition). Check the features list in get_status.";
+
+export async function projectPost(
+  token: string,
+  projectId: string,
+  subpath: string,
+  body: object = {},
+  opts?: RequestOptions,
+): Promise<unknown> {
+  try {
+    return await request(
+      "POST",
+      `/api/v1/mcp/projects/${encodeURIComponent(projectId)}/${subpath}`,
+      token,
+      body,
+      opts,
+    );
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404 && err.message === "Not Found") {
+      throw new ApiError(404, UNAVAILABLE, err.code);
+    }
+    throw err;
+  }
 }
 
 // --- Status ---
@@ -97,7 +142,11 @@ export interface CreateLinkData {
   campaign_id?: number;
 }
 
-export async function createLink(token: string, projectId: string, data: CreateLinkData): Promise<unknown> {
+export async function createLink(
+  token: string,
+  projectId: string,
+  data: CreateLinkData,
+): Promise<unknown> {
   return request(
     "POST",
     `/api/v1/mcp/links?project_id=${encodeURIComponent(projectId)}`,
@@ -140,7 +189,11 @@ export async function updateLink(
   );
 }
 
-export async function archiveLink(token: string, projectId: string, linkId: number): Promise<unknown> {
+export async function archiveLink(
+  token: string,
+  projectId: string,
+  linkId: number,
+): Promise<unknown> {
   return request(
     "DELETE",
     `/api/v1/mcp/links/${encodeURIComponent(linkId)}?project_id=${encodeURIComponent(projectId)}`,
@@ -156,7 +209,11 @@ export interface SearchLinksParams {
   sort_order?: string;
 }
 
-export async function searchLinks(token: string, projectId: string, params: SearchLinksParams): Promise<unknown> {
+export async function searchLinks(
+  token: string,
+  projectId: string,
+  params: SearchLinksParams,
+): Promise<unknown> {
   return request(
     "POST",
     `/api/v1/mcp/links/search?project_id=${encodeURIComponent(projectId)}`,
@@ -212,7 +269,11 @@ export interface TopLinksParams {
   limit?: number;
 }
 
-export async function getTopLinks(token: string, projectId: string, params: TopLinksParams): Promise<unknown> {
+export async function getTopLinks(
+  token: string,
+  projectId: string,
+  params: TopLinksParams,
+): Promise<unknown> {
   return request(
     "POST",
     `/api/v1/mcp/analytics/top_links?project_id=${encodeURIComponent(projectId)}`,
@@ -251,7 +312,11 @@ export async function configureSdk(
 
 // --- Campaigns ---
 
-export async function createCampaign(token: string, projectId: string, name: string): Promise<unknown> {
+export async function createCampaign(
+  token: string,
+  projectId: string,
+  name: string,
+): Promise<unknown> {
   return request(
     "POST",
     `/api/v1/mcp/campaigns?project_id=${encodeURIComponent(projectId)}`,
@@ -285,7 +350,11 @@ export async function searchCampaigns(
   );
 }
 
-export async function archiveCampaign(token: string, projectId: string, campaignId: number): Promise<unknown> {
+export async function archiveCampaign(
+  token: string,
+  projectId: string,
+  campaignId: number,
+): Promise<unknown> {
   return request(
     "DELETE",
     `/api/v1/mcp/campaigns/${encodeURIComponent(campaignId)}?project_id=${encodeURIComponent(projectId)}`,
