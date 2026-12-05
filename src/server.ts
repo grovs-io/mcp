@@ -21,6 +21,7 @@ import {
 } from "./tools/handlers.js";
 import { slugify, extractPath } from "./tools/utils.js";
 import { runWithAuth } from "./tools/run.js";
+import { buildSdkPlatforms } from "./tools/configuration.js";
 
 export { extractToken, formatError, runWithAuth } from "./tools/run.js";
 export type { ToolExtra, ToolResult } from "./tools/run.js";
@@ -425,12 +426,15 @@ export function createServer(): McpServer {
     {
       title: "Configure Platform SDK",
       description:
-        "Configure platform-specific SDK settings for an instance — iOS bundle ID, Android package name, desktop app URLs. Required for deep links to open the correct app.",
+        "Set up the iOS, Android and desktop apps of an instance so deep links open the right app. Only the fields you pass change. " +
+        "Setting any field of a platform also enables it unless you pass <platform>_enabled: false. Web apps and push certificates are set in the Grovs dashboard.",
       inputSchema: {
         instance_id: z.string().describe("Instance ID from get_status"),
+        ios_enabled: z.boolean().optional().describe("Turn the iOS app on or off"),
         ios_bundle_id: z.string().optional().describe("iOS bundle identifier (e.g. com.myapp.ios)"),
-        ios_team_id: z.string().optional().describe("Apple Developer Team ID"),
-        ios_app_store_id: z.string().optional().describe("iOS App Store ID"),
+        ios_team_id: z.string().optional().describe("Apple Developer Team ID (the app ID prefix)"),
+        ios_tablet_enabled: z.boolean().optional().describe("Open the app on iPad too"),
+        android_enabled: z.boolean().optional().describe("Turn the Android app on or off"),
         android_package_name: z
           .string()
           .optional()
@@ -438,31 +442,26 @@ export function createServer(): McpServer {
         android_sha256_fingerprints: z
           .array(z.string())
           .optional()
-          .describe("Android SHA256 certificate fingerprints for App Links"),
-        desktop_url: z.url().optional().describe("Desktop app download URL"),
+          .describe("SHA-256 signing certificate fingerprints for App Links"),
+        android_tablet_enabled: z
+          .boolean()
+          .optional()
+          .describe("Open the app on Android tablets too"),
+        desktop_enabled: z.boolean().optional().describe("Turn desktop handling on or off"),
+        desktop_fallback_url: z.url().optional().describe("Where desktop visitors go"),
+        desktop_generated_page: z
+          .boolean()
+          .optional()
+          .describe("Show the Grovs generated page on desktop instead of redirecting"),
+        desktop_mac_uri: z.string().optional().describe("URI that opens the Mac app"),
+        desktop_windows_uri: z.string().optional().describe("URI that opens the Windows app"),
+        desktop_mac_enabled: z.boolean().optional().describe("Try to open the Mac app"),
+        desktop_windows_enabled: z.boolean().optional().describe("Try to open the Windows app"),
       },
     },
-    (
-      {
-        instance_id,
-        ios_bundle_id,
-        ios_team_id,
-        ios_app_store_id,
-        android_package_name,
-        android_sha256_fingerprints,
-        desktop_url,
-      },
-      extra,
-    ) =>
+    ({ instance_id, ...args }, extra) =>
       runWithAuth(extra, (token) =>
-        handleConfigureSdk(token, instance_id, {
-          ios_bundle_id,
-          ios_team_id,
-          ios_app_store_id,
-          android_package_name,
-          android_sha256_fingerprints,
-          desktop_url,
-        }),
+        handleConfigureSdk(token, instance_id, { platforms: buildSdkPlatforms(args) }),
       ),
   );
 

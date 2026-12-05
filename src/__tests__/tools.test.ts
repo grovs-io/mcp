@@ -156,7 +156,16 @@ describe("handlers propagate errors", () => {
 
   it("handleConfigureSdk throws on failure", async () => {
     vi.mocked(api.configureSdk).mockRejectedValueOnce(new Error("Invalid bundle ID"));
-    await expect(handleConfigureSdk("tok", "i1", {})).rejects.toThrow("Invalid bundle ID");
+    await expect(
+      handleConfigureSdk("tok", "i1", { platforms: { ios: { bundle_id: "x" } } }),
+    ).rejects.toThrow("Invalid bundle ID");
+  });
+
+  it("handleConfigureSdk sends the platforms object to the API", async () => {
+    vi.mocked(api.configureSdk).mockResolvedValueOnce({});
+    const config = { platforms: { ios: { bundle_id: "x" } } };
+    await handleConfigureSdk("tok", "i1", config);
+    expect(api.configureSdk).toHaveBeenCalledWith("tok", "i1", config);
   });
 
   it("handleArchiveLink throws on failure", async () => {

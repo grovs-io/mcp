@@ -30,8 +30,8 @@ Instance (instance_id = hash_id string)
 
 Only what's not already in the conversation:
 - App name
-- At least one platform: iOS needs `bundle_id` + `team_id`. Android needs `package_name` + `sha256_fingerprints`.
-- Fallback URL for desktop/web (optional)
+- At least one platform: iOS needs `ios_bundle_id` + `ios_team_id` (the Apple Team ID). Android needs `android_package_name` + `android_sha256_fingerprints`.
+- Fallback URL for desktop (optional, `desktop_fallback_url`). Web apps and push are set up in the Grovs dashboard.
 
 ## Example
 
