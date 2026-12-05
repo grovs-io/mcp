@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { extractToken, formatError } from "../server.js";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createServer, extractToken, formatError } from "../server.js";
 import type { ToolExtra } from "../server.js";
 
 describe("extractToken", () => {
@@ -50,4 +52,28 @@ describe("formatError", () => {
   it("handles object errors", () => {
     expect(formatError({ code: "ENOENT" })).toBe('{"code":"ENOENT"}');
   });
+});
+
+async function toolNames(): Promise<string[]> {
+  const server = createServer();
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverSide);
+  const client = new Client({ name: "test", version: "1.0.0" });
+  await client.connect(clientSide);
+  const { tools } = await client.listTools();
+  await client.close();
+  return tools.map((t) => t.name);
+}
+
+it("registers the analytics and event tools", async () => {
+  expect(await toolNames()).toEqual(
+    expect.arrayContaining([
+      "query_metric",
+      "get_key_metrics",
+      "get_retention",
+      "search_events",
+      "list_event_fields",
+      "list_event_field_values",
+    ]),
+  );
 });
