@@ -2,7 +2,17 @@
 // Each formatter takes the raw API JSON and returns a concise text summary.
 
 import type { Obj } from "./utils.js";
-import { val, expectKey, expectArray, date, cents, pct, yesNo } from "./format-helpers.js";
+import {
+  val,
+  num,
+  table,
+  expectKey,
+  expectArray,
+  date,
+  cents,
+  pct,
+  yesNo,
+} from "./format-helpers.js";
 
 const SDK_HIDDEN_FIELDS = new Set(["push_configuration", "server_api_key"]);
 
@@ -156,15 +166,20 @@ export function formatSearchLinks(data: Obj): string {
     return lines.join("\n");
   }
 
-  lines.push(`| # | Name | Path | Views | Opens | Installs | Active |`);
-  lines.push(`|---|------|------|-------|-------|----------|--------|`);
-
-  for (let i = 0; i < links.length; i++) {
-    const l = links[i];
-    lines.push(
-      `| ${i + 1} | ${val(l.name)} | ${val(l.path)} | ${val(l.total_views)} | ${val(l.total_opens)} | ${val(l.total_installs)} | ${yesNo(l.active)} |`,
-    );
-  }
+  lines.push(
+    ...table(
+      ["ID", "Name", "Path", "Views", "Opens", "Installs", "Active"],
+      links.map((l) => [
+        l.id,
+        l.name,
+        l.path,
+        num(l.total_views),
+        num(l.total_opens),
+        num(l.total_installs),
+        yesNo(l.active),
+      ]),
+    ),
+  );
 
   return lines.join("\n");
 }

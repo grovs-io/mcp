@@ -22,7 +22,8 @@ import {
 import { slugify, extractPath } from "./tools/utils.js";
 import { runWithAuth } from "./tools/run.js";
 import { buildSdkPlatforms, buildRedirectRequests } from "./tools/configuration.js";
-import { projectId } from "./tools/schemas.js";
+import { projectId, startDate, endDate, platform } from "./tools/schemas.js";
+import { LINK_SORT_FIELDS, toSearchLinksParams } from "./tools/links.js";
 
 export { extractToken, formatError, runWithAuth } from "./tools/run.js";
 export type { ToolExtra, ToolResult } from "./tools/run.js";
@@ -277,26 +278,27 @@ export function createServer(): McpServer {
     {
       title: "Search & List Links",
       description:
-        "Search or list all deep links in a project. Returns links with their view/open/install metrics. Supports pagination, search by name, and sorting.",
+        "Search or list deep links in a project. Returns each link's ID, path and view/open/install metrics for the date range (default last 30 days). The ID column is what update_link and archive_link need. Filter by search term, campaign, platform or status, and sort by name, date or any metric.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
-        page: z.number().optional().describe("Page number (default: 1)"),
-        limit: z.number().optional().describe("Results per page (default: 20)"),
-        search: z.string().optional().describe("Search by link name, title, path, or tags"),
-        sort_by: z
-          .string()
+        project_id: projectId,
+        page: z.int().min(1).optional().describe("Page number (default 1)"),
+        limit: z.int().min(1).max(100).optional().describe("Links per page (default 20)"),
+        search: z.string().optional().describe("Match link name, title, subtitle, path or tags"),
+        sort_by: z.enum(LINK_SORT_FIELDS).optional().describe("Sort field (default created_at)"),
+        sort_order: z.enum(["asc", "desc"]).optional().describe("Sort direction (default desc)"),
+        start_date: startDate,
+        end_date: endDate,
+        platform,
+        campaign_id: z.int().positive().optional().describe("Only links in this campaign"),
+        status: z
+          .enum(["active", "archived", "all"])
           .optional()
-          .describe("Sort by: name, created_at, views, opens, installs"),
-        sort_order: z.enum(["asc", "desc"]).optional().describe("Sort direction"),
+          .describe("Which links to list (default active)"),
       },
     },
-    ({ project_id, page, limit, search, sort_by, sort_order }, extra) =>
+    (args, extra) =>
       runWithAuth(extra, (token) =>
-        handleSearchLinks(token, project_id, { page, limit, search, sort_by, sort_order }),
+        handleSearchLinks(token, args.project_id, toSearchLinksParams(args)),
       ),
   );
 
