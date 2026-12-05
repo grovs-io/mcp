@@ -123,6 +123,7 @@ describe("handlers propagate errors", () => {
   });
 
   it("handleUpdateLink throws on failure", async () => {
+    vi.mocked(api.searchLinks).mockResolvedValueOnce({ links: [{ id: 1, path: "x" }], meta: {} });
     vi.mocked(api.updateLink).mockRejectedValueOnce(new ApiError(403, "Forbidden"));
     await expect(handleUpdateLink("tok", "p1", 1, {})).rejects.toThrow("Forbidden");
   });
@@ -434,6 +435,7 @@ describe("handler success", () => {
   });
 
   it("handleUpdateLink passes campaign_id through to API", async () => {
+    vi.mocked(api.searchLinks).mockResolvedValueOnce({ links: [{ id: 1, path: "basic" }], meta: {} });
     vi.mocked(api.updateLink).mockResolvedValueOnce(minimalLink);
 
     await handleUpdateLink("tok", "p1", 1, { campaign_id: 42 });
@@ -584,5 +586,55 @@ describe("unexpected API response shapes", () => {
     const text = result.content[0].text;
 
     expect(text).not.toContain("⚠");
+  });
+});
+
+describe("handleUpdateLink keeps what the caller did not change", () => {
+  it("re-sends the current data as a JSON string when data is not given", async () => {
+    vi.mocked(api.searchLinks).mockResolvedValue({
+      links: [{ id: 7, path: "promo", data: { a: 1 } }],
+      meta: {},
+    });
+    vi.mocked(api.updateLink).mockResolvedValue({ link: { id: 7, path: "promo" } });
+    await handleUpdateLink("t", "p1", 7, { title: "New" });
+    expect(api.searchLinks).toHaveBeenCalledWith("t", "p1", { link_id: 7, per_page: 1 });
+    expect(api.updateLink).toHaveBeenCalledWith("t", "p1", 7, { title: "New", data: '{"a":1}' });
+  });
+
+  it("sends new data as a JSON string", async () => {
+    vi.mocked(api.searchLinks).mockResolvedValue({
+      links: [{ id: 7, path: "promo", data: null }],
+      meta: {},
+    });
+    vi.mocked(api.updateLink).mockResolvedValue({ link: { id: 7 } });
+    await handleUpdateLink("t", "p1", 7, { data: { b: 2 } });
+    expect(vi.mocked(api.updateLink).mock.calls[0][3]).toEqual({ data: '{"b":2}' });
+  });
+
+  it("merges custom redirects with the current ones", async () => {
+    vi.mocked(api.searchLinks).mockResolvedValue({
+      links: [{ id: 7, path: "promo", data: null }],
+      meta: {},
+    });
+    vi.mocked(api.getLink).mockResolvedValue({
+      link: {
+        android_custom_redirect: { url: "https://and", open_app_if_installed: true },
+        ios_custom_redirect: null,
+        desktop_custom_redirect: null,
+      },
+    });
+    vi.mocked(api.updateLink).mockResolvedValue({ link: { id: 7 } });
+    await handleUpdateLink("t", "p1", 7, { custom_redirects: { ios: "https://ios" } });
+    expect(vi.mocked(api.updateLink).mock.calls[0][3].custom_redirects).toEqual({
+      ios: { url: "https://ios", open_app_if_installed: true },
+      android: { url: "https://and", open_app_if_installed: true },
+    });
+  });
+
+  it("says clearly when the link is not found", async () => {
+    vi.mocked(api.searchLinks).mockResolvedValue({ links: [], meta: {} });
+    await expect(handleUpdateLink("t", "p1", 7, { title: "x" })).rejects.toThrow(
+      /Link 7 was not found/,
+    );
   });
 });

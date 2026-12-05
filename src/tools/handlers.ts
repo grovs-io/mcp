@@ -9,6 +9,8 @@ import type {
   SearchCampaignsParams,
 } from "../api-client.js";
 import { success, format } from "./run.js";
+import { mergeRedirects, normalizeRedirects, type RedirectInput } from "./links.js";
+import type { Obj } from "./utils.js";
 import type { ToolResult } from "./run.js";
 
 export { format } from "./run.js";
@@ -48,8 +50,16 @@ export async function handleCreateLink(
   projectId: string,
   data: CreateLinkData,
 ): Promise<ToolResult> {
+  const body = data.custom_redirects
+    ? {
+        ...data,
+        custom_redirects: normalizeRedirects(
+          data.custom_redirects as Record<string, RedirectInput>,
+        ),
+      }
+    : data;
   return success(
-    format(await api.createLink(token, projectId, data), (o) => formatLink(o, "Created")),
+    format(await api.createLink(token, projectId, body), (o) => formatLink(o, "Created")),
   );
 }
 
@@ -63,14 +73,38 @@ export async function handleGetLink(
   );
 }
 
+export interface UpdateLinkInput extends Omit<UpdateLinkData, "data" | "custom_redirects"> {
+  data?: Record<string, unknown> | null;
+  custom_redirects?: Record<string, RedirectInput>;
+}
+
+async function findActiveLink(token: string, projectId: string, linkId: number): Promise<Obj> {
+  const found = (await api.searchLinks(token, projectId, { link_id: linkId, per_page: 1 })) as Obj;
+  const row = (found.links as Obj[] | undefined)?.[0];
+  if (!row) throw new Error(`Link ${linkId} was not found among the active links of this project.`);
+  return row;
+}
+
 export async function handleUpdateLink(
   token: string,
   projectId: string,
   linkId: number,
-  data: UpdateLinkData,
+  input: UpdateLinkInput,
 ): Promise<ToolResult> {
+  const { data, custom_redirects, ...rest } = input;
+  const body: UpdateLinkData = { ...rest };
+  const current = await findActiveLink(token, projectId, linkId);
+
+  const nextData = data === undefined ? (current.data as Record<string, unknown> | null) : data;
+  if (nextData !== null && nextData !== undefined) body.data = JSON.stringify(nextData);
+
+  if (custom_redirects) {
+    const full = (await api.getLink(token, projectId, String(current.path))) as Obj;
+    body.custom_redirects = mergeRedirects((full.link as Obj) ?? {}, custom_redirects);
+  }
+
   return success(
-    format(await api.updateLink(token, projectId, linkId, data), (o) => formatLink(o, "Updated")),
+    format(await api.updateLink(token, projectId, linkId, body), (o) => formatLink(o, "Updated")),
   );
 }
 

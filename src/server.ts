@@ -19,10 +19,10 @@ import {
   handleListCampaigns,
   handleArchiveCampaign,
 } from "./tools/handlers.js";
-import { slugify, extractPath } from "./tools/utils.js";
+import { extractPath } from "./tools/utils.js";
 import { runWithAuth } from "./tools/run.js";
 import { projectId, startDate, endDate, platform } from "./tools/schemas.js";
-import { LINK_SORT_FIELDS, toSearchLinksParams } from "./tools/links.js";
+import { LINK_SORT_FIELDS, toSearchLinksParams, pathFromName } from "./tools/links.js";
 
 export { extractToken, formatError, runWithAuth } from "./tools/run.js";
 export type { ToolExtra, ToolResult } from "./tools/run.js";
@@ -32,6 +32,32 @@ export function createServer(): McpServer {
     name: "grovs-mcp",
     version: "1.0.0",
   });
+
+  const redirectsSchema = z
+    .record(
+      z.enum(["ios", "android", "desktop"]),
+      z.union([
+        z.url(),
+        z.object({ url: z.url(), open_app_if_installed: z.boolean().optional() }),
+        z.null(),
+      ]),
+    )
+    .optional();
+  const linkExtras = {
+    show_preview_ios: z.boolean().optional().describe("Show the preview page on iOS for this link"),
+    show_preview_android: z
+      .boolean()
+      .optional()
+      .describe("Show the preview page on Android for this link"),
+    ads_platform: z
+      .enum(["google", "meta", "tiktok", "linkedin", "quick-link"])
+      .optional()
+      .describe("Ad network this link is used on"),
+    tracking_source: z.string().optional().describe("Attribution source (like utm_source)"),
+    tracking_medium: z.string().optional().describe("Attribution medium (like utm_medium)"),
+    tracking_campaign: z.string().optional().describe("Attribution campaign (like utm_campaign)"),
+    hidden: z.boolean().optional().describe("Hide the link from the dashboard link list"),
+  };
 
   // --- Status ---
 
@@ -104,58 +130,24 @@ export function createServer(): McpServer {
           .record(z.string(), z.unknown())
           .optional()
           .describe("JSON payload passed to the app when the link is opened"),
-        custom_redirects: z
-          .record(
-            z.string(),
-            z.union([
-              z.string(),
-              z.object({
-                url: z.string(),
-                open_app_if_installed: z.boolean().optional(),
-              }),
-            ]),
-          )
-          .optional()
-          .describe(
-            "OPTIONAL per-platform overrides. Omit for the default behavior (open app if installed, else App Store from configure_sdk). " +
-              "Three forms per platform:\n" +
-              "  • Omit entirely → app + App Store fallback (default)\n" +
-              "  • Flat string `{ios: 'https://...'}` → app + custom URL fallback (open app if installed, else this URL)\n" +
-              "  • Object `{ios: {url: 'https://...', open_app_if_installed: false}}` → custom URL ONLY (skip the app-open attempt)",
-          ),
+        custom_redirects: redirectsSchema.describe(
+          "OPTIONAL per-platform overrides (ios, android, desktop). Omit for the default behavior (open app if installed, else App Store from configure_sdk). " +
+            "Three forms per platform:\n" +
+            "  • Omit entirely → app + App Store fallback (default)\n" +
+            "  • Flat string `{ios: 'https://...'}` → app + custom URL fallback (open app if installed, else this URL)\n" +
+            "  • Object `{ios: {url: 'https://...', open_app_if_installed: false}}` → custom URL ONLY (skip the app-open attempt)",
+        ),
         campaign_id: z
-          .number()
+          .int()
+          .positive()
           .optional()
           .describe("Campaign ID to add this link to (from list_campaigns or create_campaign)"),
+        ...linkExtras,
       },
     },
-    (
-      {
-        project_id,
-        name,
-        path,
-        title,
-        subtitle,
-        image_url,
-        tags,
-        data,
-        custom_redirects,
-        campaign_id,
-      },
-      extra,
-    ) =>
+    ({ project_id, path, ...rest }, extra) =>
       runWithAuth(extra, (token) =>
-        handleCreateLink(token, project_id, {
-          name,
-          path: path ?? slugify(name),
-          title,
-          subtitle,
-          image_url,
-          tags,
-          data,
-          custom_redirects,
-          campaign_id,
-        }),
+        handleCreateLink(token, project_id, { ...rest, path: path ?? pathFromName(rest.name) }),
       ),
   );
 
@@ -186,71 +178,35 @@ export function createServer(): McpServer {
     "update_link",
     {
       title: "Update Deep Link",
-      description: "Update an existing deep link. Only include the fields you want to change.",
+      description:
+        "Update a deep link. Only the fields you pass change. Note: updating a link removes a preview image uploaded in the Grovs dashboard; pass image_url to keep a preview image.",
       inputSchema: {
         project_id: z
           .string()
           .describe(
             "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
           ),
-        link_id: z.number().describe("Numeric link ID from search_links or get_link"),
+        link_id: z.int().positive().describe("Numeric link ID from search_links or get_link"),
         name: z.string().optional().describe("New link name"),
         path: z.string().optional().describe("New URL path slug"),
         title: z.string().optional().describe("Preview title"),
         subtitle: z.string().optional().describe("Preview subtitle"),
         image_url: z.url().optional().describe("Preview image URL"),
         tags: z.array(z.string()).optional().describe("Tags"),
-        data: z.record(z.string(), z.unknown()).optional().describe("JSON payload for the app"),
-        custom_redirects: z
-          .record(
-            z.string(),
-            z.union([
-              z.string(),
-              z.object({
-                url: z.string(),
-                open_app_if_installed: z.boolean().optional(),
-              }),
-            ]),
-          )
+        data: z
+          .record(z.string(), z.unknown())
+          .nullable()
           .optional()
-          .describe(
-            "OPTIONAL per-platform overrides. Three forms per platform:\n" +
-              "  • Omit entirely → app + App Store fallback (default)\n" +
-              "  • Flat string `{ios: 'https://...'}` → app + custom URL fallback (open app if installed, else this URL)\n" +
-              "  • Object `{ios: {url: 'https://...', open_app_if_installed: false}}` → custom URL ONLY (skip the app-open attempt)",
-          ),
-        campaign_id: z.number().optional().describe("Campaign ID to assign this link to"),
+          .describe("Replaces the data payload; null clears it; leave out to keep it"),
+        custom_redirects: redirectsSchema.describe(
+          "Per-platform overrides. Only the platforms you list change; set a platform to null to remove its override (the last remaining override can't be removed here).",
+        ),
+        campaign_id: z.int().positive().optional().describe("Campaign ID to assign this link to"),
+        ...linkExtras,
       },
     },
-    (
-      {
-        project_id,
-        link_id,
-        name,
-        path,
-        title,
-        subtitle,
-        image_url,
-        tags,
-        data,
-        custom_redirects,
-        campaign_id,
-      },
-      extra,
-    ) =>
-      runWithAuth(extra, (token) =>
-        handleUpdateLink(token, project_id, link_id, {
-          name,
-          path,
-          title,
-          subtitle,
-          image_url,
-          tags,
-          data,
-          custom_redirects,
-          campaign_id,
-        }),
-      ),
+    ({ project_id, link_id, ...rest }, extra) =>
+      runWithAuth(extra, (token) => handleUpdateLink(token, project_id, link_id, rest)),
   );
 
   server.registerTool(
