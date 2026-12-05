@@ -203,10 +203,16 @@ export async function archiveLink(
 
 export interface SearchLinksParams {
   page?: number;
-  limit?: number;
-  search?: string;
+  per_page?: number;
+  term?: string;
   sort_by?: string;
-  sort_order?: string;
+  ascending?: boolean;
+  start_date?: string;
+  end_date?: string;
+  platform?: string;
+  campaign_id?: number;
+  active?: boolean | null;
+  link_id?: number;
 }
 
 export async function searchLinks(

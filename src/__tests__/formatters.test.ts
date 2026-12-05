@@ -288,6 +288,25 @@ describe("formatSearchLinks", () => {
     expect(out).toContain("No");
   });
 
+  it("shows the link ID", () => {
+    const text = formatSearchLinks({
+      links: [
+        {
+          id: 42,
+          name: "Promo",
+          path: "promo",
+          total_views: 3,
+          total_opens: 2,
+          total_installs: 1,
+          active: true,
+        },
+      ],
+      meta: { page: 1, total_pages: 1, total_entries: 1 },
+    });
+    expect(text).toContain("| ID |");
+    expect(text).toContain("| 42 |");
+  });
+
   it("handles empty results", () => {
     const out = formatSearchLinks(searchLinksEmpty);
     expect(out).toContain("No links found");
