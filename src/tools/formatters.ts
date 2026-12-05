@@ -2,62 +2,7 @@
 // Each formatter takes the raw API JSON and returns a concise text summary.
 
 import type { Obj } from "./utils.js";
-
-function val(v: unknown): string {
-  if (v === null || v === undefined) return "—";
-  return String(v);
-}
-
-/**
- * Check that `data[key]` exists and is an object.
- * Returns the value if present, or undefined + appends a warning line.
- * This catches API shape changes that would otherwise silently produce em-dashes.
- */
-function expectKey(data: Obj, key: string, lines: string[]): Obj | undefined {
-  const v = data[key];
-  if (v !== null && v !== undefined && typeof v === "object") return v as Obj;
-  if (v === undefined || v === null) {
-    lines.push(`⚠ Unexpected API response: missing "${key}" key.`);
-    return undefined;
-  }
-  lines.push(`⚠ Unexpected API response: "${key}" is ${typeof v}, expected object.`);
-  return undefined;
-}
-
-function expectArray(data: Obj, key: string, lines: string[]): Obj[] | undefined {
-  const v = data[key];
-  if (Array.isArray(v)) return v as Obj[];
-  if (v === undefined || v === null) return undefined; // genuinely empty — not a shape error
-  lines.push(`⚠ Unexpected API response: "${key}" is ${typeof v}, expected array.`);
-  return undefined;
-}
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function date(v: unknown): string {
-  if (!v) return "—";
-  const d = new Date(String(v));
-  if (Number.isNaN(d.getTime())) return String(v);
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
-}
-
-function cents(v: unknown): string {
-  if (v === null || v === undefined) return "$0.00";
-  const n = Number(v);
-  if (Number.isNaN(n)) return "$0.00";
-  return `$${(n / 100).toFixed(2)}`;
-}
-
-function pct(v: unknown): string {
-  if (v === null || v === undefined) return "0%";
-  const n = Number(v);
-  if (Number.isNaN(n)) return "0%";
-  return `${(n * 100).toFixed(1)}%`;
-}
-
-function yesNo(v: unknown): string {
-  return v ? "Yes" : "No";
-}
+import { val, expectKey, expectArray, date, cents, pct, yesNo } from "./format-helpers.js";
 
 const SDK_HIDDEN_FIELDS = new Set(["push_configuration", "server_api_key"]);
 
@@ -85,12 +30,16 @@ export function formatStatus(data: Obj): string {
     const prod = inst.production as Obj | null;
     const test = inst.test as Obj | null;
     const name = prod ? val(prod.name) : val(inst.name);
-    lines.push(`| ${name} | ${val(inst.id)} | ${val(prod?.id)} | ${val(test?.id)} | ${val(prod?.domain)} |`);
+    lines.push(
+      `| ${name} | ${val(inst.id)} | ${val(prod?.id)} | ${val(test?.id)} | ${val(prod?.domain)} |`,
+    );
 
     const usage = inst.usage as Obj | undefined;
     if (usage && usage.quota_exceeded && !usage.has_subscription) {
       lines.push(``);
-      lines.push(`WARNING: Usage exceeded (${val(usage.current_mau)}/${val(usage.mau_limit)} MAU). Your deep links are not working.`);
+      lines.push(
+        `WARNING: Usage exceeded (${val(usage.current_mau)}/${val(usage.mau_limit)} MAU). Your deep links are not working.`,
+      );
       lines.push(`Subscribe to a paid plan to restore service.`);
     }
   }
@@ -159,9 +108,12 @@ function formatLinkDetail(link: Obj): string {
   }
 
   const redirects: string[] = [];
-  if (link.ios_custom_redirect) redirects.push(`iOS → ${val((link.ios_custom_redirect as Obj).url)}`);
-  if (link.android_custom_redirect) redirects.push(`Android → ${val((link.android_custom_redirect as Obj).url)}`);
-  if (link.desktop_custom_redirect) redirects.push(`Desktop → ${val((link.desktop_custom_redirect as Obj).url)}`);
+  if (link.ios_custom_redirect)
+    redirects.push(`iOS → ${val((link.ios_custom_redirect as Obj).url)}`);
+  if (link.android_custom_redirect)
+    redirects.push(`Android → ${val((link.android_custom_redirect as Obj).url)}`);
+  if (link.desktop_custom_redirect)
+    redirects.push(`Desktop → ${val((link.desktop_custom_redirect as Obj).url)}`);
   if (redirects.length > 0) {
     lines.push(`Custom redirects: ${redirects.join(", ")}`);
   }
@@ -180,7 +132,9 @@ export function formatLink(data: Obj, action: string): string {
   lines.push(formatLinkDetail(link));
   if (link.path) {
     lines.push(``);
-    lines.push(`**Next steps:** Use get_link_analytics with path "${val(link.path)}" to view metrics, or search_links to list all links.`);
+    lines.push(
+      `**Next steps:** Use get_link_analytics with path "${val(link.path)}" to view metrics, or search_links to list all links.`,
+    );
   }
   return lines.join("\n");
 }
@@ -192,7 +146,9 @@ export function formatSearchLinks(data: Obj): string {
   const links = expectArray(data, "links", lines);
   const meta = expectKey(data, "meta", lines) ?? {};
 
-  lines.push(`# Links (${val(meta.total_entries)} total, page ${val(meta.page)}/${val(meta.total_pages)})`);
+  lines.push(
+    `# Links (${val(meta.total_entries)} total, page ${val(meta.page)}/${val(meta.total_pages)})`,
+  );
   lines.push(``);
 
   if (!links || links.length === 0) {
@@ -219,10 +175,14 @@ function formatMetricBlock(m: Obj, label: string): string {
   const lines: string[] = [];
   lines.push(`**${label}:**`);
   lines.push(`  Views: ${val(m.views)} | Opens: ${val(m.opens)} | Installs: ${val(m.installs)}`);
-  lines.push(`  App opens: ${val(m.app_opens)} | New users: ${val(m.new_users)} | Returning: ${val(m.returning_users)} (${pct(m.returning_rate)})`);
+  lines.push(
+    `  App opens: ${val(m.app_opens)} | New users: ${val(m.new_users)} | Returning: ${val(m.returning_users)} (${pct(m.returning_rate)})`,
+  );
   lines.push(`  Reinstalls: ${val(m.reinstalls)} | Referred: ${val(m.referred_users)}`);
   if (Number(m.revenue) > 0 || Number(m.units_sold) > 0) {
-    lines.push(`  Revenue: ${cents(m.revenue)} | Units sold: ${val(m.units_sold)} | Cancellations: ${val(m.cancellations)}`);
+    lines.push(
+      `  Revenue: ${cents(m.revenue)} | Units sold: ${val(m.units_sold)} | Cancellations: ${val(m.cancellations)}`,
+    );
     lines.push(`  ARPU: ${cents(m.arpu)} | ARPPU: ${cents(m.arppu)}`);
   }
   return lines.join("\n");
@@ -276,8 +236,12 @@ export function formatLinkAnalytics(data: Obj): string {
 
   for (const m of entries as Obj[]) {
     lines.push(`Views: ${val(m.view)} | Opens: ${val(m.open)} | Installs: ${val(m.install)}`);
-    lines.push(`Reinstalls: ${val(m.reinstall)} | Reactivations: ${val(m.reactivation)} | App opens: ${val(m.app_open)}`);
-    lines.push(`Referred users: ${val(m.user_referred)} | Avg engagement: ${val(m.avg_engagement_time)}s`);
+    lines.push(
+      `Reinstalls: ${val(m.reinstall)} | Reactivations: ${val(m.reactivation)} | App opens: ${val(m.app_open)}`,
+    );
+    lines.push(
+      `Referred users: ${val(m.user_referred)} | Avg engagement: ${val(m.avg_engagement_time)}s`,
+    );
   }
 
   return lines.join("\n");
@@ -324,7 +288,9 @@ export function formatRedirects(data: Obj): string {
   }
 
   lines.push(`Default fallback: ${val(rc.default_fallback)}`);
-  lines.push(`Show preview (iOS): ${yesNo(rc.show_preview_ios)} | Show preview (Android): ${yesNo(rc.show_preview_android)}`);
+  lines.push(
+    `Show preview (iOS): ${yesNo(rc.show_preview_ios)} | Show preview (Android): ${yesNo(rc.show_preview_android)}`,
+  );
   lines.push(``);
 
   for (const platform of ["ios", "android", "desktop"]) {
@@ -356,7 +322,9 @@ export function formatCampaign(data: Obj, action: string): string {
   if (action === "Archived") {
     lines.push(`**Next steps:** Use list_campaigns to view remaining campaigns.`);
   } else {
-    lines.push(`**Next steps:** Use create_link with campaign_id ${val(campaign.id)} to add links to this campaign, or list_campaigns to view all campaigns.`);
+    lines.push(
+      `**Next steps:** Use create_link with campaign_id ${val(campaign.id)} to add links to this campaign, or list_campaigns to view all campaigns.`,
+    );
   }
   return lines.join("\n");
 }
@@ -366,7 +334,9 @@ export function formatListCampaigns(data: Obj): string {
   const campaigns = expectArray(data, "campaigns", lines);
   const meta = expectKey(data, "meta", lines) ?? {};
 
-  lines.push(`# Campaigns (${val(meta.total_entries)} total, page ${val(meta.page)}/${val(meta.total_pages)})`);
+  lines.push(
+    `# Campaigns (${val(meta.total_entries)} total, page ${val(meta.page)}/${val(meta.total_pages)})`,
+  );
   lines.push(``);
 
   if (!campaigns || campaigns.length === 0) {
