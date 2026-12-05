@@ -28,6 +28,7 @@ import { registerInsightTools } from "./tools/insights.js";
 import { registerEventTools } from "./tools/events.js";
 import { registerDashboardTools } from "./tools/dashboards.js";
 import { registerSegmentTools } from "./tools/segments.js";
+import { registerMessagingTools } from "./tools/messaging.js";
 
 export { extractToken, formatError, runWithAuth } from "./tools/run.js";
 export type { ToolExtra, ToolResult } from "./tools/run.js";
@@ -549,6 +550,7 @@ export function createServer(): McpServer {
   registerEventTools(server);
   registerDashboardTools(server);
   registerSegmentTools(server);
+  registerMessagingTools(server);
 
   return server;
 }
