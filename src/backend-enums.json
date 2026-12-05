@@ -1,0 +1,48 @@
+{
+  "metrics": [
+    "events",
+    "views",
+    "link_views",
+    "opens",
+    "installs",
+    "link_driven_installs",
+    "reinstalls",
+    "app_opens",
+    "referred_users",
+    "unique_visitors",
+    "unique_devices"
+  ],
+  "dimensions": [
+    "platform",
+    "country",
+    "city",
+    "os",
+    "os_version",
+    "device_model",
+    "app_version",
+    "event_name",
+    "screen_name",
+    "link_id",
+    "campaign_id",
+    "source",
+    "tracking_source",
+    "tracking_medium",
+    "tracking_campaign",
+    "ads_platform",
+    "language"
+  ],
+  "granularities": ["day", "week", "month"],
+  "max_limit": 50,
+  "breakdown_dimensions": [
+    "platform",
+    "country",
+    "app_version",
+    "source",
+    "campaign",
+    "first_seen_week"
+  ],
+  "identity_fields": ["visitor", "visitor_id", "session_id", "sdk_identifier", "device_id"],
+  "identity_property_core": "(?!(?:is|has)_)(?:(?:.*_)?(?:e?mail(?:_address)?|phone(?:_number)?|mobile_(?:number|phone)|address|ip(?:_addr(?:ess)?)?|(?:user|customer|member|account|person|visitor|device|profile|client|player|subscriber|contact|session|anonymous|advertising|install|external|distinct|sdk)_?id|(?:sdk_)?identifier)|(?:first|last|full|user|display|customer|contact)?_?name|username|adid|idfa|idfv|gaid)",
+  "event_filter_operators": ["is", "is_not", "contains"],
+  "report_max_days": 92
+}
