@@ -22,6 +22,7 @@ import {
 import { slugify, extractPath } from "./tools/utils.js";
 import { runWithAuth } from "./tools/run.js";
 import { registerInsightTools } from "./tools/insights.js";
+import { registerEventTools } from "./tools/events.js";
 
 export { extractToken, formatError, runWithAuth } from "./tools/run.js";
 export type { ToolExtra, ToolResult } from "./tools/run.js";
@@ -571,6 +572,7 @@ export function createServer(): McpServer {
   );
 
   registerInsightTools(server);
+  registerEventTools(server);
 
   return server;
 }
