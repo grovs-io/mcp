@@ -34,7 +34,7 @@ list_campaigns(project_id: "p_m9f", sort_by: "revenue")            → see all c
 
 - User is about to create 2+ related links → "Want to group these in a campaign so you can track them together?"
 - User asks "which campaign is doing best" → `list_campaigns` with `sort_by: "revenue"` or `sort_by: "installs"`
-- User wants a link-level breakdown within a campaign → use `search_links` (shows per-link metrics) — there's no campaign-scoped link search, so search by tag or name pattern
+- User wants a link-level breakdown within a campaign → use `search_links` with `campaign_id` (shows per-link metrics)
 
 ## If something fails
 

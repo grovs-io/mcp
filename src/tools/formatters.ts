@@ -2,7 +2,17 @@
 // Each formatter takes the raw API JSON and returns a concise text summary.
 
 import type { Obj } from "./utils.js";
-import { val, expectKey, expectArray, date, cents, pct, yesNo } from "./format-helpers.js";
+import {
+  val,
+  num,
+  table,
+  expectKey,
+  expectArray,
+  date,
+  cents,
+  pct,
+  yesNo,
+} from "./format-helpers.js";
 
 const SDK_HIDDEN_FIELDS = new Set(["push_configuration", "server_api_key"]);
 
@@ -103,17 +113,32 @@ function formatLinkDetail(link: Obj): string {
   if (link.tags && (link.tags as unknown[]).length > 0) {
     lines.push(`Tags: ${(link.tags as string[]).join(", ")}`);
   }
+  if (link.active === false) lines.push(`Status: archived`);
+  if (link.campaign_id) lines.push(`Campaign ID: ${val(link.campaign_id)}`);
+  const tracking = [link.tracking_source, link.tracking_medium, link.tracking_campaign].filter(
+    Boolean,
+  );
+  if (tracking.length) {
+    lines.push(
+      `Tracking: source ${val(link.tracking_source)}, medium ${val(link.tracking_medium)}, campaign ${val(link.tracking_campaign)}`,
+    );
+  }
+  if (link.ads_platform) lines.push(`Ads platform: ${val(link.ads_platform)}`);
+  if (link.sdk_generated) lines.push(`Hidden from the dashboard list`);
   if (link.data && Object.keys(link.data as Obj).length > 0) {
     lines.push(`Data: ${JSON.stringify(link.data)}`);
   }
 
   const redirects: string[] = [];
-  if (link.ios_custom_redirect)
-    redirects.push(`iOS → ${val((link.ios_custom_redirect as Obj).url)}`);
-  if (link.android_custom_redirect)
-    redirects.push(`Android → ${val((link.android_custom_redirect as Obj).url)}`);
-  if (link.desktop_custom_redirect)
-    redirects.push(`Desktop → ${val((link.desktop_custom_redirect as Obj).url)}`);
+  const describeRedirect = (label: string, r: unknown) => {
+    const o = r as Obj | null | undefined;
+    if (!o) return;
+    const behavior = o.open_app_if_installed === false ? "web only" : "opens the app first";
+    redirects.push(`${label} → ${val(o.url)} (${behavior})`);
+  };
+  describeRedirect("iOS", link.ios_custom_redirect);
+  describeRedirect("Android", link.android_custom_redirect);
+  describeRedirect("Desktop", link.desktop_custom_redirect);
   if (redirects.length > 0) {
     lines.push(`Custom redirects: ${redirects.join(", ")}`);
   }
@@ -156,15 +181,20 @@ export function formatSearchLinks(data: Obj): string {
     return lines.join("\n");
   }
 
-  lines.push(`| # | Name | Path | Views | Opens | Installs | Active |`);
-  lines.push(`|---|------|------|-------|-------|----------|--------|`);
-
-  for (let i = 0; i < links.length; i++) {
-    const l = links[i];
-    lines.push(
-      `| ${i + 1} | ${val(l.name)} | ${val(l.path)} | ${val(l.total_views)} | ${val(l.total_opens)} | ${val(l.total_installs)} | ${yesNo(l.active)} |`,
-    );
-  }
+  lines.push(
+    ...table(
+      ["ID", "Name", "Path", "Views", "Opens", "Installs", "Active"],
+      links.map((l) => [
+        l.id,
+        l.name,
+        l.path,
+        num(l.total_views),
+        num(l.total_opens),
+        num(l.total_installs),
+        yesNo(l.active),
+      ]),
+    ),
+  );
 
   return lines.join("\n");
 }

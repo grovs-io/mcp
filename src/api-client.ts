@@ -1,3 +1,5 @@
+import type { RedirectInput, Redirect } from "./tools/links.js";
+
 const DEFAULT_BASE_URL = "https://mcp.grovs.io";
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -128,7 +130,7 @@ export async function createProject(token: string, name: string): Promise<unknow
 // Per-platform redirect:
 //   • string                                       → app + custom URL (open app if installed, else this URL)
 //   • { url, open_app_if_installed?: boolean }    → explicit form; false skips the app-open attempt
-export type CustomRedirect = string | { url: string; open_app_if_installed?: boolean };
+export type CustomRedirect = RedirectInput | Redirect;
 
 export interface CreateLinkData {
   name: string;
@@ -140,6 +142,13 @@ export interface CreateLinkData {
   data?: Record<string, unknown>;
   custom_redirects?: Record<string, CustomRedirect>;
   campaign_id?: number;
+  show_preview_ios?: boolean;
+  show_preview_android?: boolean;
+  ads_platform?: string;
+  tracking_source?: string;
+  tracking_medium?: string;
+  tracking_campaign?: string;
+  hidden?: boolean;
 }
 
 export async function createLink(
@@ -170,9 +179,16 @@ export interface UpdateLinkData {
   subtitle?: string;
   image_url?: string;
   tags?: string[];
-  data?: Record<string, unknown>;
+  data?: string;
   custom_redirects?: Record<string, CustomRedirect>;
   campaign_id?: number;
+  show_preview_ios?: boolean;
+  show_preview_android?: boolean;
+  ads_platform?: string;
+  tracking_source?: string;
+  tracking_medium?: string;
+  tracking_campaign?: string;
+  hidden?: boolean;
 }
 
 export async function updateLink(
@@ -203,10 +219,16 @@ export async function archiveLink(
 
 export interface SearchLinksParams {
   page?: number;
-  limit?: number;
-  search?: string;
+  per_page?: number;
+  term?: string;
   sort_by?: string;
-  sort_order?: string;
+  ascending?: boolean;
+  start_date?: string;
+  end_date?: string;
+  platform?: string;
+  campaign_id?: number;
+  active?: boolean | null;
+  link_id?: number;
 }
 
 export async function searchLinks(
