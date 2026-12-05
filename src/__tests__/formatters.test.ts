@@ -572,3 +572,94 @@ describe("API shape warnings", () => {
     expect(out).not.toContain("⚠");
   });
 });
+
+const fullStatus = {
+  user: { name: "Ana", email: "a@x.io" },
+  instances: [
+    {
+      id: "inst1",
+      name: "Shop",
+      uri_scheme: "shop",
+      production: {
+        id: "p1",
+        name: "Shop",
+        domain: "shop.sqd.link",
+        has_redirect_config: false,
+        has_links: false,
+        test: false,
+      },
+      test: {
+        id: "t1",
+        name: "Shop Test",
+        domain: "shop-test.sqd.link",
+        has_redirect_config: true,
+        has_links: true,
+        test: true,
+      },
+      configurations: { ios: true, android: false, web: false, desktop: false },
+      usage: {
+        current_mau: null,
+        mau_limit: 10000,
+        quota_exceeded: false,
+        has_subscription: false,
+      },
+      features: {
+        analytics: true,
+        segments: true,
+        push_campaigns: false,
+        in_app: false,
+        journeys: false,
+      },
+    },
+  ],
+};
+
+describe("formatStatus with setup and features", () => {
+  it("lists enabled features", () => {
+    expect(formatStatus(fullStatus)).toContain("Features: analytics, segments");
+  });
+  it("lists configured apps", () => {
+    expect(formatStatus(fullStatus)).toContain("Apps configured: iOS");
+  });
+  it("points to the next setup step", () => {
+    expect(formatStatus(fullStatus)).toContain(
+      "Prod project has no redirect configuration yet: run configure_redirects",
+    );
+  });
+  it("says when MAU is unavailable", () => {
+    expect(formatStatus(fullStatus)).toContain("MAU: unavailable right now");
+  });
+});
+
+describe("formatAnalyticsOverview previous period", () => {
+  it("says when the previous period is outside retention", () => {
+    const text = formatAnalyticsOverview({
+      metrics: { current: { views: 5 }, previous: { views: 0 }, previous_available: false },
+    });
+    expect(text).toContain("Previous period: not available");
+    expect(text).not.toContain("**Previous period:**");
+  });
+  it("shows link views, link-driven installs and organic users", () => {
+    const text = formatAnalyticsOverview({
+      metrics: { current: { link_views: 3, link_driven_installs: 2, organic_users: 1 } },
+    });
+    expect(text).toContain("Link views: 3 | Link-driven installs: 2 | Organic users: 1");
+  });
+});
+
+describe("formatTopLinks", () => {
+  it("says links are ranked by installs and shows reinstalls", () => {
+    const text = formatTopLinks({
+      links: [{ name: "A", path: "a", views: 1, opens: 2, installs: 3, reinstalls: 4 }],
+    });
+    expect(text).toContain("ranked by installs");
+    expect(text).toContain("Reinstalls");
+  });
+});
+
+describe("formatLinkAnalytics", () => {
+  it("prints 0 for counts the backend leaves out", () => {
+    const text = formatLinkAnalytics({ link_path: "a", metrics: { "9": { view: 1 } } });
+    expect(text).toContain("App opens: 0");
+  });
+});

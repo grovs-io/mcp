@@ -21,6 +21,7 @@ import {
 } from "./tools/handlers.js";
 import { slugify, extractPath } from "./tools/utils.js";
 import { runWithAuth } from "./tools/run.js";
+import { platform, projectId } from "./tools/schemas.js";
 
 export { extractToken, formatError, runWithAuth } from "./tools/run.js";
 export type { ToolExtra, ToolResult } from "./tools/run.js";
@@ -258,12 +259,8 @@ export function createServer(): McpServer {
       description:
         "Archive (deactivate) a deep link. The link will stop redirecting users. This action cannot be undone. Always confirm with the user before calling.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
-        link_id: z.number().describe("Numeric link ID from search_links or get_link"),
+        project_id: projectId,
+        link_id: z.int().positive().describe("Numeric link ID from search_links or get_link"),
       },
     },
     ({ project_id, link_id }, extra) =>
@@ -305,19 +302,15 @@ export function createServer(): McpServer {
     {
       title: "Project Analytics",
       description:
-        "Get aggregated analytics for a project: views, opens, installs, new/returning users, revenue. Compares current period vs previous period. Defaults to last 30 days.",
+        "Get aggregated analytics for a project: views, opens, installs, new/returning users, revenue. Compares current period vs previous period. Defaults to last 30 days. For filtered numbers, revenue per user or retention, use get_key_metrics, query_metric or get_retention.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
+        project_id: projectId,
         start_date: z
           .string()
           .optional()
           .describe("Start date (YYYY-MM-DD), defaults to 30 days ago"),
         end_date: z.string().optional().describe("End date (YYYY-MM-DD), defaults to today"),
-        platform: z.string().optional().describe("Filter by platform: ios, android, desktop, web"),
+        platform,
       },
     },
     ({ project_id, start_date, end_date, platform }, extra) =>
@@ -333,11 +326,7 @@ export function createServer(): McpServer {
       description:
         "Get analytics for a specific link by its path slug or full URL: views, opens, installs, engagement time, referrals. Defaults to last 30 days.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
+        project_id: projectId,
         path: z
           .string()
           .describe(
@@ -362,17 +351,18 @@ export function createServer(): McpServer {
     {
       title: "Top Performing Links",
       description:
-        "Get the top performing links ranked by views. Returns each link with its view, open, and install counts. Defaults to top 10 over last 30 days.",
+        "Get the top links ranked by installs (links created by the SDK are left out), with installs, opens, views and reinstalls. Defaults to the top 10 over the last 30 days.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
+        project_id: projectId,
         start_date: z.string().optional().describe("Start date (YYYY-MM-DD)"),
         end_date: z.string().optional().describe("End date (YYYY-MM-DD)"),
-        platform: z.string().optional().describe("Filter by platform: ios, android, desktop, web"),
-        limit: z.number().optional().describe("Number of links to return (default: 10)"),
+        platform,
+        limit: z
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("Number of links to return, 1-100 (default: 10)"),
       },
     },
     ({ project_id, start_date, end_date, platform, limit }, extra) =>
@@ -475,11 +465,7 @@ export function createServer(): McpServer {
       description:
         "Create a campaign to group related deep links. After creating, use create_link with campaign_id to add links to this campaign.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
+        project_id: projectId,
         name: z.string().describe("Campaign name"),
       },
     },
@@ -495,13 +481,9 @@ export function createServer(): McpServer {
       description:
         "List campaigns with aggregated metrics (views, opens, installs, revenue). Supports pagination, search by name, date range filtering, and sorting.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
-        page: z.number().optional().describe("Page number (default: 1)"),
-        per_page: z.number().optional().describe("Results per page (default: 20)"),
+        project_id: projectId,
+        page: z.int().min(1).optional().describe("Page number (default: 1)"),
+        per_page: z.int().min(1).optional().describe("Results per page (default: 20)"),
         term: z.string().optional().describe("Search by campaign name"),
         sort_by: z
           .string()
@@ -513,10 +495,7 @@ export function createServer(): McpServer {
           .optional()
           .describe("Metrics start date (YYYY-MM-DD, default: 30 days ago)"),
         end_date: z.string().optional().describe("Metrics end date (YYYY-MM-DD, default: today)"),
-        platform: z
-          .string()
-          .optional()
-          .describe("Filter metrics by platform: ios, android, desktop, web"),
+        platform,
         archived: z.boolean().optional().describe("Filter by archived status"),
       },
     },
@@ -557,12 +536,8 @@ export function createServer(): McpServer {
       description:
         "Archive a campaign and deactivate all its links. This action cannot be undone. Always confirm with the user before calling.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
-        campaign_id: z.number().describe("Campaign ID from list_campaigns"),
+        project_id: projectId,
+        campaign_id: z.int().positive().describe("Campaign ID from list_campaigns"),
       },
     },
     ({ project_id, campaign_id }, extra) =>
