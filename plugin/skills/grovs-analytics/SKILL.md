@@ -43,7 +43,7 @@ get_analytics_overview(project_id: "p_m9f", start_date: "2026-04-01", end_date: 
 User: "Which link is getting the most traffic?"
 ```
 get_top_links(project_id: "p_m9f", start_date: "2026-04-01", end_date: "2026-04-08")
-→ 1. Summer Sale — 200 installs, 600 views
+→ 1. Summer Sale, 200 installs, 600 views
 ```
 
 User: "Show me the daily breakdown for that one"

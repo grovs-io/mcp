@@ -24,7 +24,7 @@ export function expectKey(data: Obj, key: string, lines: string[]): Obj | undefi
 export function expectArray(data: Obj, key: string, lines: string[]): Obj[] | undefined {
   const v = data[key];
   if (Array.isArray(v)) return v as Obj[];
-  if (v === undefined || v === null) return undefined; // genuinely empty — not a shape error
+  if (v === undefined || v === null) return undefined; // genuinely empty, not a shape error
   lines.push(`⚠ Unexpected API response: "${key}" is ${typeof v}, expected array.`);
   return undefined;
 }

@@ -65,7 +65,7 @@ Call `get_segment_fields` first to confirm the exact field names and value forma
 ## Rules
 
 - Segment queries can take up to a minute. Warn the user.
-- On `segment_busy`, wait a few seconds and try again.
+- On "Too many segment queries are running; retry shortly.", wait a few seconds and try again.
 - Properties that identify people can't be used in a breakdown.
 - A purchase condition is not available when revenue collection is off for the project.
 - Saved segments are used for targeting in the dashboard. These tools can't send messages.
