@@ -36,7 +36,7 @@ export type { ToolExtra, ToolResult } from "./tools/run.js";
 export function createServer(): McpServer {
   const server = new McpServer({
     name: "grovs-mcp",
-    version: "1.0.0",
+    version: "1.1.0",
   });
 
   const redirectsSchema = z

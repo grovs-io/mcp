@@ -31,9 +31,24 @@ Create deep links with social previews, tags, custom data, and redirect override
 **Try:** "Create a deep link for our summer sale that opens the promotions screen"
 
 ### grovs-analytics
-View link performance — overview metrics, top links, and per-link analytics.
+View link performance: overview metrics, top links (ranked by installs), and per-link analytics.
 
 **Try:** "How are my deep links performing this month?"
+
+### grovs-insights
+Answer product questions with analytics: headline numbers, metrics split by country or platform, trends, retention, and saved dashboards.
+
+**Try:** "Installs by country last month, compared with the month before"
+
+### grovs-segments
+Build and size an audience, save it, and describe it by country or platform. Enterprise only.
+
+**Try:** "How many people bought in the last 30 days on iOS?"
+
+### grovs-messaging
+Report on push campaigns, in-app messages, surveys, journeys and A/B tests. Enterprise only, read-only.
+
+**Try:** "Which variant won in my onboarding push test?"
 
 ### grovs-manage-links
 Search, view, update, and archive your existing links.
@@ -52,26 +67,109 @@ Configure iOS/Android SDK settings, Universal Links, App Links, and redirect beh
 
 ## MCP Tools
 
-The plugin connects to the Grovs MCP server which provides these tools:
+The plugin connects to the Grovs MCP server, which provides these tools:
+
+### Account
 
 | Tool | Description |
 |------|-------------|
-| `get_status` | View instances, projects, domains, and current config |
-| `get_usage` | Check usage metrics and subscription status for an instance |
+| `get_status` | Account info, projects and domains, and which features each instance has |
+| `get_usage` | Usage and subscription status for an instance |
 | `create_project` | Create a new instance with production and test projects |
-| `create_link` | Create a deep link with metadata and custom data |
-| `get_link` | Get details of a specific link |
-| `update_link` | Update a link's metadata, tags, or redirects |
-| `archive_link` | Deactivate a link permanently |
-| `search_links` | Search and list links with filters |
-| `get_analytics_overview` | Project-level analytics (views, installs, opens, revenue) |
-| `get_link_analytics` | Analytics for a specific link |
-| `get_top_links` | Top performing links by views/clicks |
+
+### Links
+
+| Tool | Description |
+|------|-------------|
+| `create_link` | Create a deep link with metadata, tags and custom data |
+| `get_link` | Get the details of a link by path |
+| `update_link` | Change a link's metadata, tags or redirects |
+| `archive_link` | Deactivate a link (cannot be undone) |
+| `search_links` | Search and list links with pagination and filters |
+
+### Campaigns
+
+| Tool | Description |
+|------|-------------|
 | `create_campaign` | Create a campaign to group related links |
-| `list_campaigns` | List campaigns with aggregated metrics |
+| `list_campaigns` | List campaigns with their totals |
 | `archive_campaign` | Archive a campaign and deactivate its links |
-| `configure_redirects` | Set redirect behavior for a project |
-| `configure_sdk` | Configure iOS/Android SDK settings |
+
+### Link analytics
+
+| Tool | Description |
+|------|-------------|
+| `get_analytics_overview` | Project totals (views, installs, opens, revenue) against the previous period |
+| `get_link_analytics` | Daily numbers for one link |
+| `get_top_links` | Top links ranked by installs |
+
+### Analytics
+
+Platform values are `ios`, `android` and `web` (desktop counts as web).
+
+| Tool | Description |
+|------|-------------|
+| `query_metric` | Count one metric, with optional grouping, time series, filters and comparison to the previous period |
+| `get_key_metrics` | Headline numbers: views, opens, installs, users, revenue |
+| `get_retention` | Day 1, day 7 and day 30 retention |
+
+### Events
+
+| Tool | Description |
+|------|-------------|
+| `search_events` | List raw events, newest first, with filters and text search |
+| `list_event_fields` | List the fields and custom properties seen in a date range |
+| `list_event_field_values` | List the values a field takes, to build exact filters |
+
+### Dashboards
+
+| Tool | Description |
+|------|-------------|
+| `list_dashboards` | List custom dashboards and their widgets |
+| `create_dashboard` | Create a dashboard with up to 20 metric widgets |
+
+### Segments (Enterprise)
+
+| Tool | Description |
+|------|-------------|
+| `list_segments` | List saved segments with their latest size |
+| `get_segment_fields` | Show the condition types and limits for building a segment |
+| `estimate_segment` | Count the people matching a draft or saved segment |
+| `create_segment` | Save a segment |
+| `get_segment_breakdown` | Split a saved segment by country, platform and more |
+
+### Messaging (Enterprise, read-only)
+
+| Tool | Description |
+|------|-------------|
+| `list_push_campaigns` | List push campaigns with delivery and open counts |
+| `get_push_campaign` | Show one push campaign and its delivery report |
+| `list_in_app_messages` | List in-app messages (banners, modals, surveys) |
+| `get_in_app_message` | Show one in-app message: content, triggers, targeting and schedule |
+| `get_in_app_report` | Views, clicks, dismissals and survey answers for one in-app message |
+| `list_in_app_comments` | Read the free-text comments left on a survey |
+| `list_journeys` | List journeys with how many people entered and are active |
+| `get_journey_report` | Step counts, goals and A/B path results for a journey |
+| `get_experiment_results` | A/B test results for a push campaign or in-app message |
+
+### Configuration
+
+| Tool | Description |
+|------|-------------|
+| `configure_redirects` | Set per-platform redirect behavior (App Store, Play Store, web) |
+| `configure_sdk` | Configure iOS and Android SDK settings (bundle ID, team ID, etc.) |
+
+### Enterprise features
+
+Segments and messaging need Grovs Enterprise Edition. `get_status` lists the features each instance has. On a server without them, those tools answer with a clear message instead of failing.
+
+### Privacy
+
+Fields that identify people (emails, user IDs and similar) cannot be grouped, listed or broken down. Raw event search leaves identifying columns out.
+
+### Limits
+
+The backend allows 120 requests a minute, and 30 a minute for heavy reports. Segment queries can take up to a minute. When the limit is hit, the tool says how many seconds to wait.
 
 ## Links
 

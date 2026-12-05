@@ -139,24 +139,107 @@ Copy `.env.example` to `.env` for local development.
 
 ## Tools
 
+### Account
+
 | Tool | Description |
 |------|-------------|
-| `get_status` | Account info, instances, projects, and domains |
-| `get_usage` | Usage metrics and subscription status for an instance |
+| `get_status` | Account info, projects and domains, and which features each instance has |
+| `get_usage` | Usage and subscription status for an instance |
 | `create_project` | Create a new instance with production and test projects |
-| `create_link` | Create a deep link with metadata, tags, and custom data |
-| `get_link` | Get full details of a link by path |
-| `update_link` | Update a link's metadata, tags, or redirects |
-| `archive_link` | Deactivate a link (irreversible) |
+
+### Links
+
+| Tool | Description |
+|------|-------------|
+| `create_link` | Create a deep link with metadata, tags and custom data |
+| `get_link` | Get the details of a link by path |
+| `update_link` | Change a link's metadata, tags or redirects |
+| `archive_link` | Deactivate a link (cannot be undone) |
 | `search_links` | Search and list links with pagination and filters |
-| `get_analytics_overview` | Project-level metrics: views, installs, opens, revenue |
-| `get_link_analytics` | Per-link daily metrics |
-| `get_top_links` | Top performing links ranked by views |
+
+### Campaigns
+
+| Tool | Description |
+|------|-------------|
 | `create_campaign` | Create a campaign to group related links |
-| `list_campaigns` | List campaigns with aggregated metrics |
+| `list_campaigns` | List campaigns with their totals |
 | `archive_campaign` | Archive a campaign and deactivate its links |
+
+### Link analytics
+
+| Tool | Description |
+|------|-------------|
+| `get_analytics_overview` | Project totals (views, installs, opens, revenue) against the previous period |
+| `get_link_analytics` | Daily numbers for one link |
+| `get_top_links` | Top links ranked by installs |
+
+### Analytics
+
+Platform values are `ios`, `android` and `web` (desktop counts as web).
+
+| Tool | Description |
+|------|-------------|
+| `query_metric` | Count one metric, with optional grouping, time series, filters and comparison to the previous period |
+| `get_key_metrics` | Headline numbers: views, opens, installs, users, revenue |
+| `get_retention` | Day 1, day 7 and day 30 retention |
+
+### Events
+
+| Tool | Description |
+|------|-------------|
+| `search_events` | List raw events, newest first, with filters and text search |
+| `list_event_fields` | List the fields and custom properties seen in a date range |
+| `list_event_field_values` | List the values a field takes, to build exact filters |
+
+### Dashboards
+
+| Tool | Description |
+|------|-------------|
+| `list_dashboards` | List custom dashboards and their widgets |
+| `create_dashboard` | Create a dashboard with up to 20 metric widgets |
+
+### Segments (Enterprise)
+
+| Tool | Description |
+|------|-------------|
+| `list_segments` | List saved segments with their latest size |
+| `get_segment_fields` | Show the condition types and limits for building a segment |
+| `estimate_segment` | Count the people matching a draft or saved segment |
+| `create_segment` | Save a segment |
+| `get_segment_breakdown` | Split a saved segment by country, platform and more |
+
+### Messaging (Enterprise, read-only)
+
+| Tool | Description |
+|------|-------------|
+| `list_push_campaigns` | List push campaigns with delivery and open counts |
+| `get_push_campaign` | Show one push campaign and its delivery report |
+| `list_in_app_messages` | List in-app messages (banners, modals, surveys) |
+| `get_in_app_message` | Show one in-app message: content, triggers, targeting and schedule |
+| `get_in_app_report` | Views, clicks, dismissals and survey answers for one in-app message |
+| `list_in_app_comments` | Read the free-text comments left on a survey |
+| `list_journeys` | List journeys with how many people entered and are active |
+| `get_journey_report` | Step counts, goals and A/B path results for a journey |
+| `get_experiment_results` | A/B test results for a push campaign or in-app message |
+
+### Configuration
+
+| Tool | Description |
+|------|-------------|
 | `configure_redirects` | Set per-platform redirect behavior (App Store, Play Store, web) |
-| `configure_sdk` | Configure iOS/Android SDK settings (bundle ID, team ID, etc.) |
+| `configure_sdk` | Configure iOS and Android SDK settings (bundle ID, team ID, etc.) |
+
+### Enterprise features
+
+Segments and messaging need Grovs Enterprise Edition. `get_status` lists the features each instance has. On a server without them, those tools answer with a clear message instead of failing.
+
+### Privacy
+
+Fields that identify people (emails, user IDs and similar) cannot be grouped, listed or broken down. Raw event search leaves identifying columns out.
+
+### Limits
+
+The backend allows 120 requests a minute, and 30 a minute for heavy reports. Segment queries can take up to a minute. When the limit is hit, the tool says how many seconds to wait.
 
 ## Architecture
 
@@ -189,7 +272,7 @@ Express app (src/app.ts)
 ```bash
 npm run dev          # start with auto-reload
 npm run build        # compile TypeScript
-npm test             # run tests (186 tests)
+npm test             # run tests
 npm run test:watch   # run tests in watch mode
 npm run lint         # ESLint
 npm run format       # Prettier

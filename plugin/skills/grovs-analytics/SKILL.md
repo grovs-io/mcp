@@ -10,7 +10,7 @@ description: See how your tracking links are performing — views, installs, app
 | Tool | What it answers | Returns |
 |------|----------------|---------|
 | `get_analytics_overview` | "How's the project doing?" | Current vs previous period totals (views, opens, installs, revenue, users) |
-| `get_top_links` | "What's performing best?" | Ranked list by views (no other sort) |
+| `get_top_links` | "What's performing best?" | Ranked list by installs (no other sort) |
 | `get_link_analytics` | "How's this specific link doing?" | Daily breakdowns — **you must sum for totals** |
 
 Start with `get_analytics_overview`. Only call others if the user asks to drill down.
@@ -19,7 +19,7 @@ Start with `get_analytics_overview`. Only call others if the user asks to drill 
 
 - **Overview auto-compares periods.** If you request Apr 1–8, it also returns Mar 24–31. Mention the comparison — that's the point.
 - **Link analytics are daily rows**, not totals. Response looks like `"2026-04-01": {view: 100, ...}`. Sum them yourself if the user asks for "total views."
-- **Top links sorts by views only.** If user asks "top by installs" — get top links then sort the results yourself, or use `search_links` with `sort_by: "installs"`.
+- **Top links are ranked by installs.** There is no other sort. If the user wants a different ranking, use `search_links` with a different `sort_by`.
 - **Campaign metrics aren't here.** "How's my Summer Sale campaign?" → use `list_campaigns` with `term: "Summer Sale"`, not analytics tools.
 
 ## Date ranges
@@ -43,7 +43,7 @@ get_analytics_overview(project_id: "p_m9f", start_date: "2026-04-01", end_date: 
 User: "Which link is getting the most traffic?"
 ```
 get_top_links(project_id: "p_m9f", start_date: "2026-04-01", end_date: "2026-04-08")
-→ 1. Summer Sale — 600 views, 200 opens
+→ 1. Summer Sale — 200 installs, 600 views
 ```
 
 User: "Show me the daily breakdown for that one"
@@ -57,8 +57,12 @@ The `path` parameter accepts a full link URL or just the slug — the server ext
 ## Good follow-ups
 
 - High views but low installs → suggest checking redirect config or app store listing
-- Offer platform breakdown (`platform: "ios"`) if totals look skewed
+- Platform values are `ios`, `android` and `web` (desktop counts as web). Offer a platform breakdown (`platform: "ios"`) if totals look skewed
 - After overview → offer top links or link drill-down
+
+## Deeper questions
+
+For "by country", trends over time, filters, retention or dashboards, use the grovs-insights skill (`query_metric`, `get_key_metrics`, `get_retention`).
 
 ## All tool responses are pre-formatted
 

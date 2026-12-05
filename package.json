@@ -1,7 +1,7 @@
 {
   "name": "@grovs/mcp-server",
   "mcpName": "io.grovs/mcp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "MCP server for managing deep links, attribution, analytics, campaigns, and app configuration on Grovs — an open-source, privacy-first alternative to Branch and AppsFlyer.",
   "type": "module",
   "main": "dist/index.js",
