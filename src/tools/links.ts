@@ -33,7 +33,7 @@ export interface SearchLinksToolArgs {
   end_date?: string;
   platform?: string;
   campaign_id?: number;
-  status?: "active" | "archived" | "all";
+  status?: "active" | "archived";
 }
 
 export function toSearchLinksParams(a: SearchLinksToolArgs): SearchLinksParams {
@@ -48,7 +48,6 @@ export function toSearchLinksParams(a: SearchLinksToolArgs): SearchLinksParams {
   if (a.platform !== undefined) p.platform = a.platform;
   if (a.campaign_id !== undefined) p.campaign_id = a.campaign_id;
   if (a.status === "archived") p.active = false;
-  if (a.status === "all") p.active = null;
   return p;
 }
 

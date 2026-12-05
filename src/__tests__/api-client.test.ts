@@ -125,8 +125,29 @@ describe("request: non-JSON responses", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(ApiError);
       expect((err as InstanceType<typeof ApiError>).status).toBe(502);
-      expect((err as InstanceType<typeof ApiError>).message).toBe("Bad Gateway");
+      expect((err as InstanceType<typeof ApiError>).message).toBe(
+        "Grovs server error (HTTP 502 Bad Gateway)",
+      );
     }
+  });
+
+  it("names the HTTP status when an HTML error page has no status text", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 504,
+      statusText: "",
+      json: () => Promise.reject(new SyntaxError("Unexpected token")),
+    });
+
+    await expect(getStatus("tok")).rejects.toThrow("Grovs server error (HTTP 504)");
+  });
+
+  it("gives get_status the long timeout", async () => {
+    const spy = vi.spyOn(AbortSignal, "timeout");
+    mockFetch.mockResolvedValueOnce(jsonResponse({}));
+    await getStatus("tok");
+    expect(spy).toHaveBeenCalledWith(HEAVY_TIMEOUT_MS);
+    spy.mockRestore();
   });
 
   it("throws descriptive error for non-JSON 200 response", async () => {

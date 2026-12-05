@@ -19,7 +19,7 @@ description: Search, list, and update your existing tracking links — change me
 
 - If you already have the project_id from this conversation, **skip `get_status`**.
 - `search_links` shows the link `ID` column; use it for `update_link` and `archive_link`.
-- `search_links` lists active links by default. Pass `status: "archived"` or `"all"` to change that, and `campaign_id` to list one campaign's links. It also takes `platform`, `start_date`, `end_date` and sorting.
+- `search_links` lists active links by default. Pass `status: "archived"` to list archived links instead (there is no single call for both), and `campaign_id` to list one campaign's links. It also takes `platform`, `start_date`, `end_date` and sorting.
 - `search_links` returns metrics (views, opens, installs) per link — useful for quick performance checks without the analytics tools.
 - `update_link` is a partial update — only send fields the user wants to change.
 - To assign a link to a campaign: pass `campaign_id` in `update_link`.
