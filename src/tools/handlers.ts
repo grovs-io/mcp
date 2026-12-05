@@ -12,7 +12,6 @@ import { success, format } from "./run.js";
 import { mergeRedirects, normalizeRedirects, type RedirectInput } from "./links.js";
 import type { Obj } from "./utils.js";
 import type { ToolResult } from "./run.js";
-import type { Obj } from "./utils.js";
 
 export { format } from "./run.js";
 import {
