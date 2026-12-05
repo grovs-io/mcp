@@ -21,7 +21,8 @@ import {
 } from "./tools/handlers.js";
 import { slugify, extractPath } from "./tools/utils.js";
 import { runWithAuth } from "./tools/run.js";
-import { buildSdkPlatforms } from "./tools/configuration.js";
+import { buildSdkPlatforms, buildRedirectRequests } from "./tools/configuration.js";
+import { projectId } from "./tools/schemas.js";
 
 export { extractToken, formatError, runWithAuth } from "./tools/run.js";
 export type { ToolExtra, ToolResult } from "./tools/run.js";
@@ -389,35 +390,75 @@ export function createServer(): McpServer {
     {
       title: "Configure Redirects",
       description:
-        "Set where users are sent when they open a deep link — per platform (iOS App Store, Google Play, desktop website) and a global fallback URL.",
+        "Set where people go when they open a link and the app can't open it. " +
+        "For each platform, either send them to the app store (<platform>_open_app_store: true, store from configure_sdk) or to <platform>_fallback_url. " +
+        "When you set a platform, give all its settings: anything you leave out for that platform is cleared. " +
+        "iOS and Android settings apply to phones and tablets unless include_tablets is false.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
-        ios_redirect: z.url().optional().describe("iOS redirect URL (e.g. App Store link)"),
-        android_redirect: z
+        project_id: projectId,
+        default_fallback_url: z
           .url()
           .optional()
-          .describe("Android redirect URL (e.g. Play Store link)"),
-        desktop_redirect: z.url().optional().describe("Desktop fallback URL"),
-        web_redirect: z.url().optional().describe("Web fallback URL"),
-        fallback_url: z.url().optional().describe("Global fallback URL for all platforms"),
+          .describe("Where links go when nothing else applies"),
+        show_preview_ios: z
+          .boolean()
+          .optional()
+          .describe(
+            "Show the link preview page on iOS (needs default_fallback_url in the same call)",
+          ),
+        show_preview_android: z
+          .boolean()
+          .optional()
+          .describe(
+            "Show the link preview page on Android (needs default_fallback_url in the same call)",
+          ),
+        copy_to_clipboard_ios: z
+          .boolean()
+          .optional()
+          .describe("Copy the link on iOS so the app can read it after install"),
+        copy_to_clipboard_android: z
+          .boolean()
+          .optional()
+          .describe("Copy the link on Android so the app can read it after install"),
+        in_app_browser_page_ios: z
+          .boolean()
+          .optional()
+          .describe(
+            "On iOS, show a page that moves visitors out of in-app browsers (Instagram, TikTok...)",
+          ),
+        in_app_browser_page_android: z
+          .boolean()
+          .optional()
+          .describe("On Android, show a page that moves visitors out of in-app browsers"),
+        ios_fallback_url: z.url().optional().describe("Where iOS users without the app go"),
+        ios_open_app_store: z
+          .boolean()
+          .optional()
+          .describe("Send iOS users without the app to the App Store"),
+        ios_enabled: z.boolean().optional().describe("Turn iOS redirects on or off (default on)"),
+        android_fallback_url: z.url().optional().describe("Where Android users without the app go"),
+        android_open_app_store: z
+          .boolean()
+          .optional()
+          .describe("Send Android users without the app to Google Play"),
+        android_enabled: z
+          .boolean()
+          .optional()
+          .describe("Turn Android redirects on or off (default on)"),
+        desktop_fallback_url: z.url().optional().describe("Where desktop visitors go"),
+        desktop_enabled: z
+          .boolean()
+          .optional()
+          .describe("Turn desktop redirects on or off (default on)"),
+        include_tablets: z
+          .boolean()
+          .optional()
+          .describe("Apply iOS and Android settings to tablets too (default true)"),
       },
     },
-    (
-      { project_id, ios_redirect, android_redirect, desktop_redirect, web_redirect, fallback_url },
-      extra,
-    ) =>
+    ({ project_id, ...args }, extra) =>
       runWithAuth(extra, (token) =>
-        handleConfigureRedirects(token, project_id, {
-          ios_redirect,
-          android_redirect,
-          desktop_redirect,
-          web_redirect,
-          fallback_url,
-        }),
+        handleConfigureRedirects(token, project_id, buildRedirectRequests(args)),
       ),
   );
 

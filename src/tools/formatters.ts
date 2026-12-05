@@ -291,17 +291,27 @@ export function formatRedirects(data: Obj): string {
   lines.push(
     `Show preview (iOS): ${yesNo(rc.show_preview_ios)} | Show preview (Android): ${yesNo(rc.show_preview_android)}`,
   );
+  lines.push(
+    `Copy to clipboard (iOS / Android): ${yesNo(rc.copy_to_clipboard_ios)} / ${yesNo(rc.copy_to_clipboard_android)}`,
+  );
+  lines.push(
+    `In-app browser page (iOS / Android): ${yesNo(rc.in_app_browser_page_ios)} / ${yesNo(rc.in_app_browser_page_android)}`,
+  );
   lines.push(``);
 
   for (const platform of ["ios", "android", "desktop"]) {
     const platformConfig = rc[platform] as Obj | undefined;
     if (!platformConfig) continue;
     for (const [variation, r] of Object.entries(platformConfig)) {
-      const redirect = r as Obj;
-      lines.push(`${platform.toUpperCase()}/${variation}:`);
-      lines.push(`  Enabled: ${yesNo(redirect.enabled)}`);
-      if (redirect.fallback_url) lines.push(`  Fallback: ${val(redirect.fallback_url)}`);
-      if (redirect.appstore) lines.push(`  App Store: ${val(redirect.appstore)}`);
+      const redirect = r as Obj | null;
+      if (!redirect) {
+        lines.push(`${platform.toUpperCase()}/${variation}: not set`);
+        continue;
+      }
+      const target = redirect.appstore ? "app store" : val(redirect.fallback_url);
+      lines.push(
+        `${platform.toUpperCase()}/${variation}: ${redirect.enabled ? "on" : "off"}, users without the app go to ${target}`,
+      );
     }
   }
 

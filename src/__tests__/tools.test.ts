@@ -151,7 +151,17 @@ describe("handlers propagate errors", () => {
 
   it("handleConfigureRedirects throws on failure", async () => {
     vi.mocked(api.configureRedirects).mockRejectedValueOnce(new Error("Invalid URL"));
-    await expect(handleConfigureRedirects("tok", "p1", {})).rejects.toThrow("Invalid URL");
+    await expect(handleConfigureRedirects("tok", "p1", [{}])).rejects.toThrow("Invalid URL");
+  });
+
+  it("handleConfigureRedirects sends each body in order", async () => {
+    vi.mocked(api.configureRedirects).mockResolvedValue({});
+    const phone = { platforms: { ios: { variation: "phone" } } };
+    const tablet = { platforms: { ios: { variation: "tablet" } } };
+    await handleConfigureRedirects("tok", "p1", [phone, tablet]);
+    expect(api.configureRedirects).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.configureRedirects).mock.calls[0]).toEqual(["tok", "p1", phone]);
+    expect(vi.mocked(api.configureRedirects).mock.calls[1]).toEqual(["tok", "p1", tablet]);
   });
 
   it("handleConfigureSdk throws on failure", async () => {

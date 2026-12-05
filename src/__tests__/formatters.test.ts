@@ -370,9 +370,24 @@ describe("formatRedirects", () => {
 
     expect(out).toContain("Redirect Configuration Updated");
     expect(out).toContain("https://example.com");
-    expect(out).toContain("IOS/default:");
-    expect(out).toContain("ANDROID/default:");
-    expect(out).toContain("Enabled: Yes");
+    expect(out).toContain("IOS/phone: on, users without the app go to app store");
+    expect(out).toContain("ANDROID/tablet: not set");
+    expect(out).toContain(
+      "DESKTOP/all: off, users without the app go to https://example.com/desktop",
+    );
+  });
+
+  it("handles unset redirects without crashing", () => {
+    const text = formatRedirects({
+      redirect_config: {
+        default_fallback: "https://a.com",
+        ios: { phone: null, tablet: null },
+        android: { phone: null, tablet: null },
+        desktop: { all: null },
+      },
+    });
+    expect(text).toContain("IOS/phone: not set");
+    expect(text).toContain("Default fallback: https://a.com");
   });
 
   it("handles missing redirect_config", () => {
