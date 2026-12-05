@@ -20,7 +20,7 @@ describe("toSearchLinksParams", () => {
 
   it("maps status to the active flag", () => {
     expect(toSearchLinksParams({ status: "archived" }).active).toBe(false);
-    expect(toSearchLinksParams({ status: "all" }).active).toBeNull();
+    expect(toSearchLinksParams({ status: "active" }).active).toBeUndefined();
     expect(toSearchLinksParams({}).active).toBeUndefined();
   });
 

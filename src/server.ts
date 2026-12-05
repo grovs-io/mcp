@@ -248,9 +248,9 @@ export function createServer(): McpServer {
         platform,
         campaign_id: z.int().positive().optional().describe("Only links in this campaign"),
         status: z
-          .enum(["active", "archived", "all"])
+          .enum(["active", "archived"])
           .optional()
-          .describe("Which links to list (default active)"),
+          .describe("Active (default) or archived links. The backend can't list both in one call"),
       },
     },
     (args, extra) =>

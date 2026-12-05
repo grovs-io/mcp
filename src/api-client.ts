@@ -72,7 +72,8 @@ async function request(
     data = await res.json();
   } catch {
     if (!res.ok) {
-      throw new ApiError(res.status, res.statusText || "Unknown error");
+      const reason = res.statusText ? ` ${res.statusText}` : "";
+      throw new ApiError(res.status, `Grovs server error (HTTP ${res.status}${reason})`);
     }
     throw new ApiError(res.status, "Invalid JSON response from server");
   }
@@ -110,7 +111,7 @@ export async function projectPost(
 // --- Status ---
 
 export async function getStatus(token: string): Promise<unknown> {
-  return request("GET", "/api/v1/mcp/status", token);
+  return request("GET", "/api/v1/mcp/status", token, undefined, { timeoutMs: HEAVY_TIMEOUT_MS });
 }
 
 // --- Usage ---
@@ -224,7 +225,7 @@ export interface SearchLinksParams {
   end_date?: string;
   platform?: string;
   campaign_id?: number;
-  active?: boolean | null;
+  active?: boolean;
   link_id?: number;
 }
 
