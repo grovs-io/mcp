@@ -27,6 +27,7 @@ import { LINK_SORT_FIELDS, toSearchLinksParams, pathFromName } from "./tools/lin
 import { registerInsightTools } from "./tools/insights.js";
 import { registerEventTools } from "./tools/events.js";
 import { registerDashboardTools } from "./tools/dashboards.js";
+import { registerSegmentTools } from "./tools/segments.js";
 
 export { extractToken, formatError, runWithAuth } from "./tools/run.js";
 export type { ToolExtra, ToolResult } from "./tools/run.js";
@@ -547,6 +548,7 @@ export function createServer(): McpServer {
   registerInsightTools(server);
   registerEventTools(server);
   registerDashboardTools(server);
+  registerSegmentTools(server);
 
   return server;
 }
