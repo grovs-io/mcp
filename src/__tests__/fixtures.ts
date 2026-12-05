@@ -219,11 +219,20 @@ export const redirectConfig = {
     default_fallback: "https://example.com",
     show_preview_ios: true,
     show_preview_android: false,
+    copy_to_clipboard_ios: true,
+    copy_to_clipboard_android: false,
+    in_app_browser_page_ios: false,
+    in_app_browser_page_android: true,
     ios: {
-      default: { enabled: true, fallback_url: "https://example.com", appstore: "https://apps.apple.com/app/123" },
+      phone: { enabled: true, fallback_url: null, appstore: true },
+      tablet: null,
     },
     android: {
-      default: { enabled: true, fallback_url: null, appstore: "https://play.google.com/store/apps/details?id=com.test" },
+      phone: { enabled: true, fallback_url: "https://example.com/android", appstore: false },
+      tablet: null,
+    },
+    desktop: {
+      all: { enabled: false, fallback_url: "https://example.com/desktop", appstore: false },
     },
   },
 };

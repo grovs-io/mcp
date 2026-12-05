@@ -10,6 +10,7 @@ import type {
 } from "../api-client.js";
 import { success, format } from "./run.js";
 import type { ToolResult } from "./run.js";
+import type { Obj } from "./utils.js";
 
 export { format } from "./run.js";
 import {
@@ -121,9 +122,11 @@ export async function handleGetTopLinks(
 export async function handleConfigureRedirects(
   token: string,
   projectId: string,
-  config: Record<string, unknown>,
+  bodies: Obj[],
 ): Promise<ToolResult> {
-  return success(format(await api.configureRedirects(token, projectId, config), formatRedirects));
+  let last: unknown;
+  for (const body of bodies) last = await api.configureRedirects(token, projectId, body);
+  return success(format(last, formatRedirects));
 }
 
 export async function handleConfigureSdk(
