@@ -26,6 +26,7 @@ import { projectId, startDate, endDate, platform } from "./tools/schemas.js";
 import { LINK_SORT_FIELDS, toSearchLinksParams, pathFromName } from "./tools/links.js";
 import { registerInsightTools } from "./tools/insights.js";
 import { registerEventTools } from "./tools/events.js";
+import { registerDashboardTools } from "./tools/dashboards.js";
 
 export { extractToken, formatError, runWithAuth } from "./tools/run.js";
 export type { ToolExtra, ToolResult } from "./tools/run.js";
@@ -545,6 +546,7 @@ export function createServer(): McpServer {
 
   registerInsightTools(server);
   registerEventTools(server);
+  registerDashboardTools(server);
 
   return server;
 }
