@@ -26,15 +26,21 @@ Pass `"https://apps.apple.com/app/id123456"` — not symbolic names like `"app_s
 
 **iOS Universal Links** require both:
 - `ios_bundle_id` (e.g., `com.company.app`)
-- `ios_team_id` (Apple Developer Team ID)
+- `ios_team_id` (the Apple Developer Team ID, also called the app ID prefix)
 
-Missing either → deep links won't open the app on iOS. `ios_app_store_id` is optional (only for App Store redirects).
+Missing either → deep links won't open the app on iOS. Use `ios_tablet_enabled` to also open the app on iPad.
 
 **Android App Links** require both:
 - `android_package_name` (e.g., `com.company.app`)
 - `android_sha256_fingerprints` (array of strings from `keytool -list -v` or Play Console)
 
 Missing either → deep links won't open the app on Android.
+
+## Desktop and the dashboard
+
+Desktop is set with `desktop_fallback_url` (where desktop visitors go), plus optional `desktop_mac_uri` and `desktop_windows_uri` to open a desktop app. Setting any field of a platform turns it on unless you pass `<platform>_enabled: false`.
+
+Web apps and push notification certificates are not set by these tools. Configure them in the Grovs dashboard.
 
 ## Both tools are partial updates
 
