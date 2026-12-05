@@ -21,6 +21,7 @@ import {
 } from "./tools/handlers.js";
 import { slugify, extractPath } from "./tools/utils.js";
 import { runWithAuth } from "./tools/run.js";
+import { registerMessagingTools } from "./tools/messaging.js";
 
 export { extractToken, formatError, runWithAuth } from "./tools/run.js";
 export type { ToolExtra, ToolResult } from "./tools/run.js";
@@ -568,6 +569,8 @@ export function createServer(): McpServer {
     ({ project_id, campaign_id }, extra) =>
       runWithAuth(extra, (token) => handleArchiveCampaign(token, project_id, campaign_id)),
   );
+
+  registerMessagingTools(server);
 
   return server;
 }
