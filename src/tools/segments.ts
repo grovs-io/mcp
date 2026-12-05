@@ -7,7 +7,7 @@ import { projectId, ENUMS } from "./schemas.js";
 import { assertNotIdentity } from "./identity.js";
 import type { Obj } from "./utils.js";
 
-const heavy = () => ({ timeoutMs: HEAVY_TIMEOUT_MS });
+const heavy = { timeoutMs: HEAVY_TIMEOUT_MS };
 
 export const SEGMENT_GRAMMAR =
   "Definition: {operator: 'and'|'or', groups: [1-5 groups]}; group: {operator: 'and'|'or', conditions: [1-10 conditions]}. Condition types:\n" +
@@ -120,7 +120,7 @@ export async function handleListSegments(
 ): Promise<ToolResult> {
   const { project_id, ...body } = a;
   return success(
-    format(await projectPost(token, project_id, "segments/list", body, heavy()), formatSegments),
+    format(await projectPost(token, project_id, "segments/list", body, heavy), formatSegments),
   );
 }
 
@@ -130,7 +130,7 @@ export async function handleSegmentFields(
 ): Promise<ToolResult> {
   return success(
     format(
-      await projectPost(token, a.project_id, "segments/fields", {}, heavy()),
+      await projectPost(token, a.project_id, "segments/fields", {}, heavy),
       formatSegmentFields,
     ),
   );
@@ -144,10 +144,7 @@ export async function handleEstimateSegment(
     throw new Error("Give a definition or segment_id to estimate.");
   const { project_id, ...body } = a;
   return success(
-    format(
-      await projectPost(token, project_id, "segments/estimate", body, heavy()),
-      formatEstimate,
-    ),
+    format(await projectPost(token, project_id, "segments/estimate", body, heavy), formatEstimate),
   );
 }
 
@@ -156,7 +153,7 @@ export async function handleCreateSegment(
   a: { project_id: string; name: string; description?: string; definition: SegmentDefinition },
 ): Promise<ToolResult> {
   const { project_id, ...body } = a;
-  const data = await projectPost(token, project_id, "segments", body, heavy());
+  const data = await projectPost(token, project_id, "segments", body, heavy);
   return success(
     format(data, (o) => {
       const lines = ["# Segment created", ""];
@@ -182,7 +179,7 @@ export async function handleSegmentBreakdown(
     a.project_id,
     `segments/${encodeURIComponent(a.segment_id)}/breakdown`,
     body,
-    heavy(),
+    heavy,
   );
   return success(format(data, formatBreakdown));
 }
