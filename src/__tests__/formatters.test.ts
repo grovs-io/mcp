@@ -353,6 +353,11 @@ describe("formatAnalyticsOverview", () => {
     expect(out).toContain("80.0%");
   });
 
+  it("says that installs include reinstalls", () => {
+    const out = formatAnalyticsOverview(analyticsOverview);
+    expect(out).toContain("Installs (incl. reinstalls):");
+  });
+
   it("handles missing metrics entirely", () => {
     const out = formatAnalyticsOverview({});
     expect(out).toContain("No analytics data available");

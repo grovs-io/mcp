@@ -4,7 +4,7 @@ import { projectPost, HEAVY_TIMEOUT_MS } from "../api-client.js";
 import { runWithAuth, success, format, type ToolResult } from "./run.js";
 import { val, num, expectArray, table } from "./format-helpers.js";
 import { projectId, startDate, endDate, filters, QUERY_BUILTINS } from "./schemas.js";
-import { assertNotIdentity } from "./identity.js";
+import { assertNotIdentity, isIdentityField } from "./identity.js";
 import type { RangeArgs } from "./insights.js";
 import type { Obj } from "./utils.js";
 
@@ -45,11 +45,13 @@ export function formatEvents(data: Obj): string {
       events.map((e) => [
         e.created_at,
         e.event_type,
-        e.event_name ?? e.screen_name,
+        e.event_type === "screen_view"
+          ? (e.screen_name ?? e.event_name)
+          : (e.event_name ?? e.screen_name),
         e.platform,
         e.country,
         e.app_version,
-        e.link_id,
+        Number(e.link_id) > 0 ? e.link_id : null,
       ]),
     ),
   );
@@ -64,7 +66,9 @@ const FIELD_GROUPS: Array<[string, string]> = [
 
 export function formatEventFields(data: Obj): string {
   const lines = ["# Event fields", ""];
-  const fields = expectArray(data, "fields", lines) ?? [];
+  const fields = (expectArray(data, "fields", lines) ?? []).filter(
+    (f) => f.type === "user_attribute" || !isIdentityField(String(f.name), QUERY_BUILTINS),
+  );
   for (const [type, label] of FIELD_GROUPS) {
     const names = fields.filter((f) => f.type === type).map((f) => val(f.name));
     if (names.length) lines.push(`${label}: ${names.join(", ")}`);

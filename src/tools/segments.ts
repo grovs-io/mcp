@@ -11,7 +11,7 @@ const heavy = { timeoutMs: HEAVY_TIMEOUT_MS };
 
 export const SEGMENT_GRAMMAR =
   "Definition: {operator: 'and'|'or', groups: [1-5 groups]}; group: {operator: 'and'|'or', conditions: [1-10 conditions]}. Condition types:\n" +
-  "- event: one of event_type (app_open, view, open, install, reinstall, time_spent, reactivation, user_referred, screen_view, custom), event_name or any: true; " +
+  "- event: exactly one of event_type (app_open, view, open, install, reinstall, time_spent, reactivation, user_referred, screen_view, custom), event_name or any: true; " +
   "window {last_days: 1-90} or {from, to}; optional count (default 1), filters [{field, op: is|is_not|contains, value}], negate\n" +
   "- device: field platform|os|os_version|app_version|device_model|language|country, op is|is_not|contains, value, mode current (default) or used (needs window)\n" +
   "- profile: field properties.<key>, op is|is_not|contains|is_set|is_not_set, value\n" +

@@ -108,6 +108,8 @@ export function formatKeyMetrics(data: Obj): string {
       `Revenue: ${cents(m.revenue)} | Units sold: ${num(m.units_sold)} | First-time purchases: ${num(m.first_time_purchases)} | Cancellations: ${num(m.cancellations)}`,
     );
     lines.push(`ARPU: ${cents(m.arpu)} | ARPPU: ${cents(m.arppu)}`);
+  } else {
+    lines.push("Revenue: none recorded in this period");
   }
   return lines.join("\n");
 }
