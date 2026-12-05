@@ -120,6 +120,17 @@ describe("get_key_metrics", () => {
   });
 });
 
+describe("get_key_metrics revenue", () => {
+  it("says when no revenue was recorded", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      metrics: { views: 1, revenue: 0, units_sold: 0, arpu: 0, arppu: 0 },
+      unsupported_metrics: [],
+    });
+    const text = (await handleKeyMetrics("t", { project_id: "p1" })).content[0].text;
+    expect(text).toContain("Revenue: none recorded in this period");
+  });
+});
+
 describe("get_retention", () => {
   it("prints rates as percentages and null as not enough data", async () => {
     vi.mocked(api.projectPost).mockResolvedValue({

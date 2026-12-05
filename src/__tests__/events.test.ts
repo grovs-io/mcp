@@ -48,6 +48,24 @@ describe("search_events", () => {
     expect(text).not.toContain("user@x.io");
     expect(text).toContain('cursor: "abc"');
   });
+
+  it("shows the screen for screen views and a dash when no link", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      data: [
+        {
+          created_at: "2026-12-05T15:00:00Z",
+          event_type: "screen_view",
+          event_name: "screen_view",
+          screen_name: "Hub",
+          link_id: 0,
+        },
+      ],
+      next_cursor: null,
+    });
+    const text = (await handleSearchEvents("t", { project_id: "p1" })).content[0].text;
+    expect(text).toContain("| screen_view | Hub |");
+    expect(text).toMatch(/\| \u2014 \|$/m);
+  });
 });
 
 describe("list_event_fields", () => {
@@ -61,6 +79,23 @@ describe("list_event_fields", () => {
     const text = (await handleEventFields("t", { project_id: "p1" })).content[0].text;
     expect(text).toContain("Built-in: country");
     expect(text).toContain("Event properties: plan");
+  });
+
+  it("leaves out fields that identify people", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      fields: [
+        { name: "country", type: "attribute" },
+        { name: "sdk_identifier", type: "attribute" },
+        { name: "visitor_id", type: "attribute" },
+        { name: "session_id", type: "attribute" },
+        { name: "plan", type: "property" },
+        { name: "email", type: "property" },
+      ],
+    });
+    const text = (await handleEventFields("t", { project_id: "p1" })).content[0].text;
+    expect(text).toContain("Built-in: country\n");
+    expect(text).toContain("Event properties: plan");
+    expect(text).not.toMatch(/sdk_identifier|visitor_id|session_id|email/);
   });
 });
 

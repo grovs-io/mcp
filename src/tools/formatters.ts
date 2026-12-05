@@ -261,7 +261,7 @@ export function formatSearchLinks(data: Obj): string {
 function formatMetricBlock(m: Obj, label: string): string {
   const lines: string[] = [];
   lines.push(`**${label}:**`);
-  lines.push(`  Views: ${val(m.views)} | Opens: ${val(m.opens)} | Installs: ${val(m.installs)}`);
+  lines.push(`  Views: ${val(m.views)} | Opens: ${val(m.opens)} | Installs (incl. reinstalls): ${val(m.installs)}`);
   lines.push(
     `  App opens: ${val(m.app_opens)} | New users: ${val(m.new_users)} | Returning: ${val(m.returning_users)} (${pct(m.returning_rate)})`,
   );
