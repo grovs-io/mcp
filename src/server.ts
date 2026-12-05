@@ -1,7 +1,5 @@
 import { z } from "zod/v4";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
-import type { ServerRequest, ServerNotification } from "@modelcontextprotocol/sdk/types.js";
 
 import {
   handleGetStatus,
@@ -22,43 +20,10 @@ import {
   handleArchiveCampaign,
 } from "./tools/handlers.js";
 import { slugify, extractPath } from "./tools/utils.js";
+import { runWithAuth } from "./tools/run.js";
 
-export type ToolExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
-
-export function extractToken(extra: ToolExtra): string {
-  const token = extra.authInfo?.token;
-  if (!token) {
-    throw new Error("Not authenticated. Please connect with a valid Bearer token.");
-  }
-  return token;
-}
-
-export function formatError(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (typeof err === "object" && err !== null) return JSON.stringify(err);
-  return String(err);
-}
-
-export type ToolResult = {
-  isError?: true;
-  content: Array<{ type: "text"; text: string }>;
-};
-
-/** Extracts token from extra, calls handler, catches all errors. */
-export async function runWithAuth(
-  extra: ToolExtra,
-  handler: (token: string) => Promise<ToolResult>,
-): Promise<ToolResult> {
-  try {
-    const token = extractToken(extra);
-    return await handler(token);
-  } catch (err) {
-    return {
-      isError: true,
-      content: [{ type: "text" as const, text: formatError(err) }],
-    };
-  }
-}
+export { extractToken, formatError, runWithAuth } from "./tools/run.js";
+export type { ToolExtra, ToolResult } from "./tools/run.js";
 
 export function createServer(): McpServer {
   const server = new McpServer({
@@ -90,8 +55,7 @@ export function createServer(): McpServer {
         instance_id: z.string().describe("Instance ID from get_status"),
       },
     },
-    ({ instance_id }, extra) =>
-      runWithAuth(extra, (token) => handleGetUsage(token, instance_id)),
+    ({ instance_id }, extra) => runWithAuth(extra, (token) => handleGetUsage(token, instance_id)),
   );
 
   // --- Projects ---
@@ -118,9 +82,18 @@ export function createServer(): McpServer {
       description:
         "Create a deep link in a project. Only 'name' is required — the URL path is auto-generated from the name. Optionally set title/subtitle for link previews, tags for organization, and a data payload that gets passed to the app on open.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
         name: z.string().describe("Link name (also used to generate the URL slug)"),
-        path: z.string().optional().describe("Custom URL path slug (e.g. 'summer-sale') — auto-generated from name if omitted"),
+        path: z
+          .string()
+          .optional()
+          .describe(
+            "Custom URL path slug (e.g. 'summer-sale') — auto-generated from name if omitted",
+          ),
         title: z.string().optional().describe("Preview title shown when link is shared"),
         subtitle: z.string().optional().describe("Preview subtitle shown when link is shared"),
         image_url: z.url().optional().describe("Preview image URL shown when link is shared"),
@@ -143,15 +116,32 @@ export function createServer(): McpServer {
           .optional()
           .describe(
             "OPTIONAL per-platform overrides. Omit for the default behavior (open app if installed, else App Store from configure_sdk). " +
-            "Three forms per platform:\n" +
-            "  • Omit entirely → app + App Store fallback (default)\n" +
-            "  • Flat string `{ios: 'https://...'}` → app + custom URL fallback (open app if installed, else this URL)\n" +
-            "  • Object `{ios: {url: 'https://...', open_app_if_installed: false}}` → custom URL ONLY (skip the app-open attempt)",
+              "Three forms per platform:\n" +
+              "  • Omit entirely → app + App Store fallback (default)\n" +
+              "  • Flat string `{ios: 'https://...'}` → app + custom URL fallback (open app if installed, else this URL)\n" +
+              "  • Object `{ios: {url: 'https://...', open_app_if_installed: false}}` → custom URL ONLY (skip the app-open attempt)",
           ),
-        campaign_id: z.number().optional().describe("Campaign ID to add this link to (from list_campaigns or create_campaign)"),
+        campaign_id: z
+          .number()
+          .optional()
+          .describe("Campaign ID to add this link to (from list_campaigns or create_campaign)"),
       },
     },
-    ({ project_id, name, path, title, subtitle, image_url, tags, data, custom_redirects, campaign_id }, extra) =>
+    (
+      {
+        project_id,
+        name,
+        path,
+        title,
+        subtitle,
+        image_url,
+        tags,
+        data,
+        custom_redirects,
+        campaign_id,
+      },
+      extra,
+    ) =>
       runWithAuth(extra, (token) =>
         handleCreateLink(token, project_id, {
           name,
@@ -171,10 +161,19 @@ export function createServer(): McpServer {
     "get_link",
     {
       title: "Get Link Details",
-      description: "Look up a deep link by its path slug or full URL. Returns full link details including preview metadata, tags, data payload, and custom redirects.",
+      description:
+        "Look up a deep link by its path slug or full URL. Returns full link details including preview metadata, tags, data payload, and custom redirects.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
-        path: z.string().describe("Link path slug (e.g. 'summer-sale') or full URL (e.g. 'https://myapp.grovs.io/summer-sale')"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
+        path: z
+          .string()
+          .describe(
+            "Link path slug (e.g. 'summer-sale') or full URL (e.g. 'https://myapp.grovs.io/summer-sale')",
+          ),
       },
     },
     ({ project_id, path }, extra) =>
@@ -187,7 +186,11 @@ export function createServer(): McpServer {
       title: "Update Deep Link",
       description: "Update an existing deep link. Only include the fields you want to change.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
         link_id: z.number().describe("Numeric link ID from search_links or get_link"),
         name: z.string().optional().describe("New link name"),
         path: z.string().optional().describe("New URL path slug"),
@@ -210,15 +213,27 @@ export function createServer(): McpServer {
           .optional()
           .describe(
             "OPTIONAL per-platform overrides. Three forms per platform:\n" +
-            "  • Omit entirely → app + App Store fallback (default)\n" +
-            "  • Flat string `{ios: 'https://...'}` → app + custom URL fallback (open app if installed, else this URL)\n" +
-            "  • Object `{ios: {url: 'https://...', open_app_if_installed: false}}` → custom URL ONLY (skip the app-open attempt)",
+              "  • Omit entirely → app + App Store fallback (default)\n" +
+              "  • Flat string `{ios: 'https://...'}` → app + custom URL fallback (open app if installed, else this URL)\n" +
+              "  • Object `{ios: {url: 'https://...', open_app_if_installed: false}}` → custom URL ONLY (skip the app-open attempt)",
           ),
         campaign_id: z.number().optional().describe("Campaign ID to assign this link to"),
       },
     },
     (
-      { project_id, link_id, name, path, title, subtitle, image_url, tags, data, custom_redirects, campaign_id },
+      {
+        project_id,
+        link_id,
+        name,
+        path,
+        title,
+        subtitle,
+        image_url,
+        tags,
+        data,
+        custom_redirects,
+        campaign_id,
+      },
       extra,
     ) =>
       runWithAuth(extra, (token) =>
@@ -243,7 +258,11 @@ export function createServer(): McpServer {
       description:
         "Archive (deactivate) a deep link. The link will stop redirecting users. This action cannot be undone. Always confirm with the user before calling.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
         link_id: z.number().describe("Numeric link ID from search_links or get_link"),
       },
     },
@@ -258,11 +277,18 @@ export function createServer(): McpServer {
       description:
         "Search or list all deep links in a project. Returns links with their view/open/install metrics. Supports pagination, search by name, and sorting.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
         page: z.number().optional().describe("Page number (default: 1)"),
         limit: z.number().optional().describe("Results per page (default: 20)"),
         search: z.string().optional().describe("Search by link name, title, path, or tags"),
-        sort_by: z.string().optional().describe("Sort by: name, created_at, views, opens, installs"),
+        sort_by: z
+          .string()
+          .optional()
+          .describe("Sort by: name, created_at, views, opens, installs"),
         sort_order: z.enum(["asc", "desc"]).optional().describe("Sort direction"),
       },
     },
@@ -281,8 +307,15 @@ export function createServer(): McpServer {
       description:
         "Get aggregated analytics for a project: views, opens, installs, new/returning users, revenue. Compares current period vs previous period. Defaults to last 30 days.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
-        start_date: z.string().optional().describe("Start date (YYYY-MM-DD), defaults to 30 days ago"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
+        start_date: z
+          .string()
+          .optional()
+          .describe("Start date (YYYY-MM-DD), defaults to 30 days ago"),
         end_date: z.string().optional().describe("End date (YYYY-MM-DD), defaults to today"),
         platform: z.string().optional().describe("Filter by platform: ios, android, desktop, web"),
       },
@@ -300,15 +333,27 @@ export function createServer(): McpServer {
       description:
         "Get analytics for a specific link by its path slug or full URL: views, opens, installs, engagement time, referrals. Defaults to last 30 days.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
-        path: z.string().describe("Link path slug (e.g. 'summer-sale') or full URL (e.g. 'https://myapp.grovs.io/summer-sale')"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
+        path: z
+          .string()
+          .describe(
+            "Link path slug (e.g. 'summer-sale') or full URL (e.g. 'https://myapp.grovs.io/summer-sale')",
+          ),
         start_date: z.string().optional().describe("Start date (YYYY-MM-DD)"),
         end_date: z.string().optional().describe("End date (YYYY-MM-DD)"),
       },
     },
     ({ project_id, path, start_date, end_date }, extra) =>
       runWithAuth(extra, (token) =>
-        handleGetLinkAnalytics(token, project_id, { path: extractPath(path), start_date, end_date }),
+        handleGetLinkAnalytics(token, project_id, {
+          path: extractPath(path),
+          start_date,
+          end_date,
+        }),
       ),
   );
 
@@ -319,7 +364,11 @@ export function createServer(): McpServer {
       description:
         "Get the top performing links ranked by views. Returns each link with its view, open, and install counts. Defaults to top 10 over last 30 days.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
         start_date: z.string().optional().describe("Start date (YYYY-MM-DD)"),
         end_date: z.string().optional().describe("End date (YYYY-MM-DD)"),
         platform: z.string().optional().describe("Filter by platform: ios, android, desktop, web"),
@@ -341,9 +390,16 @@ export function createServer(): McpServer {
       description:
         "Set where users are sent when they open a deep link — per platform (iOS App Store, Google Play, desktop website) and a global fallback URL.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
         ios_redirect: z.url().optional().describe("iOS redirect URL (e.g. App Store link)"),
-        android_redirect: z.url().optional().describe("Android redirect URL (e.g. Play Store link)"),
+        android_redirect: z
+          .url()
+          .optional()
+          .describe("Android redirect URL (e.g. Play Store link)"),
         desktop_redirect: z.url().optional().describe("Desktop fallback URL"),
         web_redirect: z.url().optional().describe("Web fallback URL"),
         fallback_url: z.url().optional().describe("Global fallback URL for all platforms"),
@@ -355,7 +411,11 @@ export function createServer(): McpServer {
     ) =>
       runWithAuth(extra, (token) =>
         handleConfigureRedirects(token, project_id, {
-          ios_redirect, android_redirect, desktop_redirect, web_redirect, fallback_url,
+          ios_redirect,
+          android_redirect,
+          desktop_redirect,
+          web_redirect,
+          fallback_url,
         }),
       ),
   );
@@ -371,7 +431,10 @@ export function createServer(): McpServer {
         ios_bundle_id: z.string().optional().describe("iOS bundle identifier (e.g. com.myapp.ios)"),
         ios_team_id: z.string().optional().describe("Apple Developer Team ID"),
         ios_app_store_id: z.string().optional().describe("iOS App Store ID"),
-        android_package_name: z.string().optional().describe("Android package name (e.g. com.myapp.android)"),
+        android_package_name: z
+          .string()
+          .optional()
+          .describe("Android package name (e.g. com.myapp.android)"),
         android_sha256_fingerprints: z
           .array(z.string())
           .optional()
@@ -380,12 +443,25 @@ export function createServer(): McpServer {
       },
     },
     (
-      { instance_id, ios_bundle_id, ios_team_id, ios_app_store_id, android_package_name, android_sha256_fingerprints, desktop_url },
+      {
+        instance_id,
+        ios_bundle_id,
+        ios_team_id,
+        ios_app_store_id,
+        android_package_name,
+        android_sha256_fingerprints,
+        desktop_url,
+      },
       extra,
     ) =>
       runWithAuth(extra, (token) =>
         handleConfigureSdk(token, instance_id, {
-          ios_bundle_id, ios_team_id, ios_app_store_id, android_package_name, android_sha256_fingerprints, desktop_url,
+          ios_bundle_id,
+          ios_team_id,
+          ios_app_store_id,
+          android_package_name,
+          android_sha256_fingerprints,
+          desktop_url,
         }),
       ),
   );
@@ -399,7 +475,11 @@ export function createServer(): McpServer {
       description:
         "Create a campaign to group related deep links. After creating, use create_link with campaign_id to add links to this campaign.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
         name: z.string().describe("Campaign name"),
       },
     },
@@ -415,7 +495,11 @@ export function createServer(): McpServer {
       description:
         "List campaigns with aggregated metrics (views, opens, installs, revenue). Supports pagination, search by name, date range filtering, and sorting.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
         page: z.number().optional().describe("Page number (default: 1)"),
         per_page: z.number().optional().describe("Results per page (default: 20)"),
         term: z.string().optional().describe("Search by campaign name"),
@@ -424,19 +508,44 @@ export function createServer(): McpServer {
           .optional()
           .describe("Sort by: name, created_at, views, opens, installs, revenue"),
         ascendent: z.boolean().optional().describe("Sort ascending (default: false = descending)"),
-        start_date: z.string().optional().describe("Metrics start date (YYYY-MM-DD, default: 30 days ago)"),
+        start_date: z
+          .string()
+          .optional()
+          .describe("Metrics start date (YYYY-MM-DD, default: 30 days ago)"),
         end_date: z.string().optional().describe("Metrics end date (YYYY-MM-DD, default: today)"),
-        platform: z.string().optional().describe("Filter metrics by platform: ios, android, desktop, web"),
+        platform: z
+          .string()
+          .optional()
+          .describe("Filter metrics by platform: ios, android, desktop, web"),
         archived: z.boolean().optional().describe("Filter by archived status"),
       },
     },
     (
-      { project_id, page, per_page, term, sort_by, ascendent, start_date, end_date, platform, archived },
+      {
+        project_id,
+        page,
+        per_page,
+        term,
+        sort_by,
+        ascendent,
+        start_date,
+        end_date,
+        platform,
+        archived,
+      },
       extra,
     ) =>
       runWithAuth(extra, (token) =>
         handleListCampaigns(token, project_id, {
-          page, per_page, term, sort_by, ascendent, start_date, end_date, platform, archived,
+          page,
+          per_page,
+          term,
+          sort_by,
+          ascendent,
+          start_date,
+          end_date,
+          platform,
+          archived,
         }),
       ),
   );
@@ -448,7 +557,11 @@ export function createServer(): McpServer {
       description:
         "Archive a campaign and deactivate all its links. This action cannot be undone. Always confirm with the user before calling.",
       inputSchema: {
-        project_id: z.string().describe("Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)"),
+        project_id: z
+          .string()
+          .describe(
+            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
+          ),
         campaign_id: z.number().describe("Campaign ID from list_campaigns"),
       },
     },
