@@ -9,7 +9,12 @@ import type {
   SearchCampaignsParams,
 } from "../api-client.js";
 import { success, format } from "./run.js";
-import { mergeRedirects, normalizeRedirects, type RedirectInput } from "./links.js";
+import {
+  mergeRedirects,
+  normalizeRedirects,
+  REDIRECT_PLATFORMS,
+  type RedirectInput,
+} from "./links.js";
 import type { Obj } from "./utils.js";
 import type { ToolResult } from "./run.js";
 
@@ -79,7 +84,13 @@ export interface UpdateLinkInput extends Omit<UpdateLinkData, "data" | "custom_r
 }
 
 async function findActiveLink(token: string, projectId: string, linkId: number): Promise<Obj> {
-  const found = (await api.searchLinks(token, projectId, { link_id: linkId, per_page: 1 })) as Obj;
+  const today = new Date().toISOString().slice(0, 10);
+  const found = (await api.searchLinks(token, projectId, {
+    link_id: linkId,
+    per_page: 1,
+    start_date: today,
+    end_date: today,
+  })) as Obj;
   const row = (found.links as Obj[] | undefined)?.[0];
   if (!row) throw new Error(`Link ${linkId} was not found among the active links of this project.`);
   return row;
@@ -100,7 +111,15 @@ export async function handleUpdateLink(
 
   if (custom_redirects) {
     const full = (await api.getLink(token, projectId, String(current.path))) as Obj;
-    body.custom_redirects = mergeRedirects((full.link as Obj) ?? {}, custom_redirects);
+    const link = (full.link as Obj) ?? {};
+    const merged = mergeRedirects(link, custom_redirects);
+    const hadOverride = REDIRECT_PLATFORMS.some((p) => (link[`${p}_custom_redirect`] as Obj)?.url);
+    if (hadOverride && Object.keys(merged).length === 0) {
+      throw new Error(
+        "The last custom redirect can't be removed through MCP; remove it in the Grovs dashboard or replace it with another URL.",
+      );
+    }
+    body.custom_redirects = merged;
   }
 
   return success(
@@ -158,7 +177,17 @@ export async function handleConfigureRedirects(
   bodies: Obj[],
 ): Promise<ToolResult> {
   let last: unknown;
-  for (const body of bodies) last = await api.configureRedirects(token, projectId, body);
+  for (const [i, body] of bodies.entries()) {
+    try {
+      last = await api.configureRedirects(token, projectId, body);
+    } catch (err) {
+      if (i === 0) throw err;
+      const reason = err instanceof Error ? err.message : String(err);
+      throw new Error(`The phone settings were saved but the tablet update failed: ${reason}`, {
+        cause: err,
+      });
+    }
+  }
   return success(format(last, formatRedirects));
 }
 

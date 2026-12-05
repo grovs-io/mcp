@@ -58,7 +58,7 @@ export interface Redirect {
   open_app_if_installed: boolean;
 }
 
-const REDIRECT_PLATFORMS = ["ios", "android", "desktop"] as const;
+export const REDIRECT_PLATFORMS = ["ios", "android", "desktop"] as const;
 
 function toRedirect(input: RedirectInput): Redirect | undefined {
   if (input === null) return undefined;

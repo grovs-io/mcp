@@ -26,6 +26,7 @@ vi.mock("../api-client.js", () => ({
       this.name = "ApiError";
     }
   },
+  HEAVY_TIMEOUT_MS: 95_000,
   getStatus: vi.fn(),
   getUsage: vi.fn(),
   createProject: vi.fn(),
@@ -163,6 +164,15 @@ describe("handlers propagate errors", () => {
     expect(api.configureRedirects).toHaveBeenCalledTimes(2);
     expect(vi.mocked(api.configureRedirects).mock.calls[0]).toEqual(["tok", "p1", phone]);
     expect(vi.mocked(api.configureRedirects).mock.calls[1]).toEqual(["tok", "p1", tablet]);
+  });
+
+  it("handleConfigureRedirects says the phone settings were saved when the tablet update fails", async () => {
+    vi.mocked(api.configureRedirects)
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("Invalid URL"));
+    await expect(handleConfigureRedirects("tok", "p1", [{}, {}])).rejects.toThrow(
+      "The phone settings were saved but the tablet update failed: Invalid URL",
+    );
   });
 
   it("handleConfigureSdk throws on failure", async () => {
@@ -615,8 +625,14 @@ describe("handleUpdateLink keeps what the caller did not change", () => {
       meta: {},
     });
     vi.mocked(api.updateLink).mockResolvedValue({ link: { id: 7, path: "promo" } });
+    const today = new Date().toISOString().slice(0, 10);
     await handleUpdateLink("t", "p1", 7, { title: "New" });
-    expect(api.searchLinks).toHaveBeenCalledWith("t", "p1", { link_id: 7, per_page: 1 });
+    expect(api.searchLinks).toHaveBeenCalledWith("t", "p1", {
+      link_id: 7,
+      per_page: 1,
+      start_date: today,
+      end_date: today,
+    });
     expect(api.updateLink).toHaveBeenCalledWith("t", "p1", 7, { title: "New", data: '{"a":1}' });
   });
 
@@ -648,6 +664,21 @@ describe("handleUpdateLink keeps what the caller did not change", () => {
       ios: { url: "https://ios", open_app_if_installed: true },
       android: { url: "https://and", open_app_if_installed: true },
     });
+  });
+
+  it("refuses to remove the last remaining custom redirect", async () => {
+    vi.mocked(api.searchLinks).mockResolvedValue({
+      links: [{ id: 7, path: "promo", data: null }],
+      meta: {},
+    });
+    vi.mocked(api.getLink).mockResolvedValue({
+      link: { ios_custom_redirect: { url: "https://ios", open_app_if_installed: true } },
+    });
+    vi.mocked(api.updateLink).mockClear();
+    await expect(
+      handleUpdateLink("t", "p1", 7, { custom_redirects: { ios: null as never } }),
+    ).rejects.toThrow(/last custom redirect can't be removed/);
+    expect(api.updateLink).not.toHaveBeenCalled();
   });
 
   it("says clearly when the link is not found", async () => {
