@@ -65,8 +65,15 @@ async function toolNames(): Promise<string[]> {
   return tools.map((t) => t.name);
 }
 
-it("registers the analytics tools", async () => {
+it("registers the analytics and event tools", async () => {
   expect(await toolNames()).toEqual(
-    expect.arrayContaining(["query_metric", "get_key_metrics", "get_retention"]),
+    expect.arrayContaining([
+      "query_metric",
+      "get_key_metrics",
+      "get_retention",
+      "search_events",
+      "list_event_fields",
+      "list_event_field_values",
+    ]),
   );
 });
