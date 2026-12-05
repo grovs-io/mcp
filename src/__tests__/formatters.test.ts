@@ -275,6 +275,33 @@ describe("formatLink", () => {
 
 // ── formatSearchLinks ──
 
+describe("formatLink details", () => {
+  it("shows tracking, status and how each redirect behaves", () => {
+    const out = formatLink(
+      {
+        link: {
+          id: 1,
+          name: "n",
+          path: "p",
+          active: false,
+          campaign_id: 9,
+          tracking_source: "news",
+          ads_platform: "meta",
+          ios_custom_redirect: { url: "https://i", open_app_if_installed: true },
+          android_custom_redirect: { url: "https://a", open_app_if_installed: false },
+        },
+      },
+      "Details",
+    );
+    expect(out).toContain("Status: archived");
+    expect(out).toContain("Campaign ID: 9");
+    expect(out).toContain("source news");
+    expect(out).toContain("Ads platform: meta");
+    expect(out).toContain("iOS → https://i (opens the app first)");
+    expect(out).toContain("Android → https://a (web only)");
+  });
+});
+
 describe("formatSearchLinks", () => {
   it("renders links table with pagination", () => {
     const out = formatSearchLinks(searchLinksPage);

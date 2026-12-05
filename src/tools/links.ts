@@ -1,4 +1,5 @@
 import type { SearchLinksParams } from "../api-client.js";
+import { slugify, type Obj } from "./utils.js";
 
 export const LINK_SORT_FIELDS = [
   "name",
@@ -49,4 +50,57 @@ export function toSearchLinksParams(a: SearchLinksToolArgs): SearchLinksParams {
   if (a.status === "archived") p.active = false;
   if (a.status === "all") p.active = null;
   return p;
+}
+
+// A URL string opens the app if installed, else that URL.
+// open_app_if_installed: false goes to the URL without trying the app. null removes the redirect.
+export type RedirectInput = string | { url: string; open_app_if_installed?: boolean } | null;
+export interface Redirect {
+  url: string;
+  open_app_if_installed: boolean;
+}
+
+const REDIRECT_PLATFORMS = ["ios", "android", "desktop"] as const;
+
+function toRedirect(input: RedirectInput): Redirect | undefined {
+  if (input === null) return undefined;
+  if (typeof input === "string") return { url: input, open_app_if_installed: true };
+  return { url: input.url, open_app_if_installed: input.open_app_if_installed ?? true };
+}
+
+export function normalizeRedirects(input: Record<string, RedirectInput>): Record<string, Redirect> {
+  const out: Record<string, Redirect> = {};
+  for (const p of REDIRECT_PLATFORMS) {
+    if (!(p in input)) continue;
+    const r = toRedirect(input[p]);
+    if (r) out[p] = r;
+  }
+  return out;
+}
+
+// The backend removes every platform missing from the payload, so unchanged ones are sent again.
+export function mergeRedirects(
+  current: Obj,
+  incoming: Record<string, RedirectInput>,
+): Record<string, Redirect> {
+  const out: Record<string, Redirect> = {};
+  for (const p of REDIRECT_PLATFORMS) {
+    if (p in incoming) {
+      const r = toRedirect(incoming[p]);
+      if (r) out[p] = r;
+      continue;
+    }
+    const existing = current[`${p}_custom_redirect`] as Obj | null | undefined;
+    if (existing?.url) {
+      out[p] = {
+        url: String(existing.url),
+        open_app_if_installed: existing.open_app_if_installed !== false,
+      };
+    }
+  }
+  return out;
+}
+
+export function pathFromName(name: string): string | undefined {
+  return /[a-z0-9]/i.test(name) ? slugify(name) : undefined;
 }
