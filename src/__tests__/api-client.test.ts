@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   ApiError,
+  projectPost,
+  HEAVY_TIMEOUT_MS,
   getStatus,
   createProject,
   createLink,
@@ -278,5 +280,77 @@ describe("URL encoding", () => {
     const opts = mockFetch.mock.calls[0][1];
     const body = JSON.parse(opts.body as string);
     expect(body.campaign_id).toBe(7);
+  });
+});
+
+function jsonResponseWithHeaders(data: unknown, status: number, headers: Record<string, string>) {
+  return { ...jsonResponse(data, status), headers: { get: (k: string) => headers[k] ?? null } };
+}
+
+describe("error handling", () => {
+  it("turns a rate limit into a retry message with the wait time", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponseWithHeaders(
+        { error: "Rate limit exceeded; retry in 12s", error_code: "rate_limited", retry_after: 12 },
+        429,
+        { "Retry-After": "12" },
+      ),
+    );
+    const err = await getStatus("t").catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(429);
+    expect(err.code).toBe("rate_limited");
+    expect(err.retryAfter).toBe(12);
+    expect(err.message).toBe("Grovs rate limit reached. Try again in 12 seconds.");
+  });
+
+  it("keeps the backend message and code for other errors", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse(
+        {
+          error: "Too many segment queries are running; retry shortly.",
+          error_code: "segment_busy",
+        },
+        429,
+      ),
+    );
+    const err = await projectPost("t", "p1", "segments/estimate", {}).catch((e) => e);
+    expect(err.code).toBe("segment_busy");
+    expect(err.message).toBe("Too many segment queries are running; retry shortly.");
+  });
+
+  it("explains a bare 404 on a project route as an unavailable feature", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse({ status: 404, error: "Not Found" }, 404, "Not Found"),
+    );
+    const err = await projectPost("t", "p1", "segments/list", {}).catch((e) => e);
+    expect(err.message).toContain("not available on this Grovs server");
+  });
+
+  it("keeps a specific 404 message", async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ error: "Segment not found" }, 404));
+    const err = await projectPost("t", "p1", "segments/estimate", {}).catch((e) => e);
+    expect(err.message).toBe("Segment not found");
+  });
+});
+
+describe("projectPost", () => {
+  it("posts JSON to the project route", async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ ok: true }));
+    await projectPost("tok", "ab/c", "analytics/query", { metric: "views" });
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe("https://api.test.com/api/v1/mcp/projects/ab%2Fc/analytics/query");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({ metric: "views" });
+  });
+
+  it("sends an empty object when there is no body", async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ ok: true }));
+    await projectPost("tok", "p1", "dashboards/list");
+    expect(mockFetch.mock.calls[0][1].body).toBe("{}");
+  });
+
+  it("exposes a heavy timeout above the 90s backend proxy limit", () => {
+    expect(HEAVY_TIMEOUT_MS).toBeGreaterThan(90_000);
   });
 });
