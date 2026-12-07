@@ -16,6 +16,9 @@ beforeEach(() => {
 
 const m = await import("../tools/messaging.js");
 
+// The placeholder the formatters print for a missing value.
+const EMPTY = String.fromCharCode(0x2014);
+
 const experiment = {
   goal: { event: "checkout", window_hours: 72 },
   control_group: 10,
@@ -184,5 +187,359 @@ describe("registerMessagingTools", () => {
         "get_experiment_results",
       ].sort(),
     );
+  });
+});
+
+// Shapes match the backend responses.
+function group(id: string, o: Record<string, unknown> = {}) {
+  return {
+    id,
+    exposed: 0,
+    clicked: null,
+    converted: null,
+    conversion_rate: null,
+    click_rate: null,
+    confidence: null,
+    revenue_cents: 0,
+    revenue_per_person_cents: null,
+    ...o,
+  };
+}
+
+function experimentResult(o: Record<string, unknown> = {}) {
+  return {
+    goal: null,
+    control_group: null,
+    project_control_group: 0,
+    test_share: null,
+    groups: [],
+    lift: null,
+    added_conversions: null,
+    confidence: null,
+    more_people_needed: null,
+    revenue_lift: null,
+    added_revenue_cents: null,
+    ...o,
+  };
+}
+
+const sentPush = {
+  id: "pc_1",
+  name: "Black Friday",
+  title: "50% off today",
+  body: "Only until midnight",
+  image_url: null,
+  image: null,
+  sound: null,
+  data: {},
+  link_id: null,
+  source: "dashboard",
+  status: "sent",
+  scheduled_at: "2026-11-27T08:00:00Z",
+  local_time: false,
+  timezone: "UTC",
+  evaluated_at: "2026-11-27T07:59:00Z",
+  started_at: "2026-11-27T08:00:02Z",
+  finished_at: "2026-11-27T08:04:10Z",
+  failure_reason: null,
+  audience: {
+    type: "segment",
+    recipients_count: 0,
+    segment_id: "seg_1",
+    segment_definition_hash: "h",
+  },
+  report: {
+    targeted: 12000,
+    no_channel: 800,
+    not_found: 50,
+    queued: 0,
+    delivered: 10900,
+    failed: 250,
+    opened: 1308,
+    cancelled: 0,
+    held: 0,
+    waiting: 0,
+    error_counts: { unregistered: 250 },
+    audience: { persons: 11000, devices: 12000, incomplete: false },
+  },
+  created_at: "2026-11-26T10:00:00Z",
+  updated_at: "2026-11-27T08:04:10Z",
+  control_group: null,
+  conversion: null,
+  variants: null,
+  test_share: null,
+  winner_after_minutes: null,
+  winner_by: null,
+  winner_due_at: null,
+  winner: null,
+};
+
+describe("experiment results in real campaigns", () => {
+  it("explains a missing lift on an A/B test without a goal instead of blaming the data", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      experiment: experimentResult({
+        test_share: 20,
+        groups: [
+          group("a", { exposed: 5000, clicked: 400, click_rate: 0.08 }),
+          group("b", { exposed: 5000, clicked: 460, click_rate: 0.092, confidence: 0.9842 }),
+        ],
+      }),
+    });
+    const text = (
+      await m.handleExperiment("t", { project_id: "p1", kind: "push", campaign_id: "pc_1" })
+    ).content[0].text;
+    expect(text).toContain("Goal: none (compared on clicks)");
+    expect(text).toContain(`| b | 5,000 | 460 | 9.2% | ${EMPTY} | ${EMPTY} | 98.4% |`);
+    expect(text).not.toContain("not enough data");
+    expect(text).toMatch(/Lift: needs a conversion goal/);
+  });
+
+  it("explains a missing lift when there is a goal but no control group", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      experiment: experimentResult({
+        goal: { event: "purchase", window_hours: 72 },
+        groups: [
+          group("a", {
+            exposed: 800,
+            clicked: 90,
+            click_rate: 0.1125,
+            converted: 40,
+            conversion_rate: 0.05,
+          }),
+          group("b", {
+            exposed: 800,
+            clicked: 70,
+            click_rate: 0.0875,
+            converted: 48,
+            conversion_rate: 0.06,
+          }),
+        ],
+      }),
+    });
+    const text = (
+      await m.handleExperiment("t", { project_id: "p1", kind: "in_app", campaign_id: "ia_1" })
+    ).content[0].text;
+    expect(text).toMatch(/Lift: needs a control group/);
+  });
+
+  it("reports an inconclusive test that is losing money", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      experiment: experimentResult({
+        goal: { event: "purchase", window_hours: 72 },
+        control_group: 10,
+        groups: [
+          group("a", {
+            exposed: 900,
+            clicked: 80,
+            click_rate: 0.0889,
+            converted: 27,
+            conversion_rate: 0.03,
+            revenue_cents: 81000,
+            revenue_per_person_cents: 90,
+          }),
+          group("control", {
+            exposed: 100,
+            converted: 3,
+            conversion_rate: 0.03,
+            revenue_cents: 12000,
+            revenue_per_person_cents: 120,
+          }),
+        ],
+        lift: 0,
+        added_conversions: 0,
+        confidence: 0.5,
+        more_people_needed: 1240,
+        revenue_lift: -0.25,
+        added_revenue_cents: -27000,
+      }),
+    });
+    const text = (
+      await m.handleExperiment("t", { project_id: "p1", kind: "push", campaign_id: "pc_1" })
+    ).content[0].text;
+    expect(text).toContain(`| control | 100 | ${EMPTY} | ${EMPTY} | 3 | 3.0% | ${EMPTY} | $1.20 |`);
+    expect(text).toContain("Lift: +0.0% | Confidence: 50.0%");
+    expect(text).toContain("Not conclusive yet: about 1,240 more people needed.");
+    expect(text).toContain("Revenue lift: -25.0% | Added revenue: -$270.00");
+  });
+});
+
+describe("push campaign details", () => {
+  it("shows why a campaign failed and where the messages went", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      push_campaign: {
+        ...sentPush,
+        status: "failed",
+        failure_reason: "APNs certificate expired",
+      },
+    });
+    const text = (await m.handleGetPush("t", { project_id: "p1", campaign_id: "pc_1" })).content[0]
+      .text;
+    expect(text).toContain("Black Friday (ID pc_1) | Status: failed | Source: dashboard");
+    expect(text).toContain("Failure: APNs certificate expired");
+    expect(text).toContain("Targeted: 12,000 | Delivered: 10,900 | Opened: 1,308 | Failed: 250");
+    expect(text).toContain("No device to reach: 800 | Not found: 50");
+    expect(text).not.toContain("get_experiment_results");
+  });
+
+  it("points to the experiment tool only when the campaign has variants", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      push_campaign: {
+        ...sentPush,
+        variants: [
+          { id: "a", title: "50% off", body: "Today" },
+          { id: "b", title: "Half price", body: "Today" },
+        ],
+        test_share: 20,
+      },
+    });
+    const text = (await m.handleGetPush("t", { project_id: "p1", campaign_id: "pc_1" })).content[0]
+      .text;
+    expect(text).toContain("use get_experiment_results with kind push");
+  });
+});
+
+describe("in-app surveys", () => {
+  it("summarises a star rating survey with buttons and an hourly trend", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      report: {
+        totals: {
+          views: 4200,
+          clicks: 630,
+          dismissals: 1500,
+          unique_viewers: 3100,
+          unique_clickers: 600,
+          click_rate: 0.15,
+        },
+        trend: [
+          { bucket: "2026-12-01T09:00:00Z", views: 300, clicks: 40, dismissals: 90 },
+          { bucket: "2026-12-01T10:00:00Z", views: 280, clicks: 52, dismissals: 70 },
+        ],
+        platforms: [
+          { platform: "ios", views: 2500, clicks: 400, dismissals: 800 },
+          { platform: "android", views: 1700, clicks: 230, dismissals: 700 },
+        ],
+        buttons: [
+          { button_id: null, clicks: 500 },
+          { button_id: "later", clicks: 130 },
+        ],
+        eligible_devices: null,
+        answers: {
+          type: "rating",
+          count: 610,
+          score: 4.2,
+          values: [
+            { value: 5, label: "5 stars", count: 320, comments: 12 },
+            { value: 1, label: "1 star", count: 40, comments: 25 },
+          ],
+        },
+      },
+    });
+    const text = (
+      await m.handleInAppReport("t", { project_id: "p1", campaign_id: "ia_1", by: "hour" })
+    ).content[0].text;
+    expect(text).toContain("Click rate: 15.0% | Dismissals: 1,500");
+    expect(text).not.toContain("Eligible devices");
+    expect(text).toContain("| (main) | 500 |");
+    expect(text).toContain("| later | 130 |");
+    expect(text).toContain("Answers (rating): 610, score 4.2");
+    expect(text).toContain("| 1 star | 40 | 25 |");
+    expect(text).toContain("Trend: 2026-12-01T09:00:00Z 300v/40c, 2026-12-01T10:00:00Z 280v/52c");
+  });
+
+  it("keeps comments with pipes and line breaks inside their table row, and offers the next page", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      comments: [
+        {
+          value: "1",
+          comment: "Crashes on login | every time\nplease fix",
+          at: "2026-12-02T11:00:00Z",
+          platform: "android",
+        },
+      ],
+      next_before: "2026-12-02T11:00:00Z",
+    });
+    const text = (
+      await m.handleInAppComments("t", { project_id: "p1", campaign_id: "ia_1", values: ["1"] })
+    ).content[0].text;
+    expect(text).toContain(
+      "| 2026-12-02T11:00:00Z | 1 | android | Crashes on login \\| every time please fix |",
+    );
+    expect(text).toContain('Older comments: call again with before: "2026-12-02T11:00:00Z"');
+  });
+
+  it("replaces custom HTML with its size so a large page does not flood the answer", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      in_app_campaign: {
+        id: "ia_2",
+        name: "Holiday banner",
+        status: "live",
+        template: "html",
+        priority: 5,
+        start_at: "2026-12-01T00:00:00Z",
+        end_at: null,
+        launched_at: "2026-12-01T00:00:05Z",
+        audience: {
+          type: "all",
+          segment_id: null,
+          segment_definition_hash: null,
+          segment_changed: false,
+        },
+        triggers: [{ type: "app_open" }],
+        conditions: [],
+        caps: { per_user: 1 },
+        content: { html: "<div>" + "x".repeat(5000) + "</div>", background: "#fff" },
+        control_group: null,
+        variants: null,
+      },
+    });
+    const text = (await m.handleGetInApp("t", { project_id: "p1", campaign_id: "ia_2" })).content[0]
+      .text;
+    expect(text).toContain('"html":"(custom HTML, 5011 characters)"');
+    expect(text).toContain('"background":"#fff"');
+    expect(text).not.toContain("xxxxx");
+  });
+});
+
+describe("journey report with experiments", () => {
+  it("shows the branch split, the goal result and each A/B path", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      report: {
+        entered: 2000,
+        held: 200,
+        active: 300,
+        left: { finished: 1200, goal: 250, expired: 50 },
+        steps: {
+          welcome: { reached: 1800, now: 20, branches: {} },
+          opened_app: { reached: 1800, now: 0, branches: { yes: 1100, no: 700 } },
+        },
+        goal: experimentResult({
+          goal: { event: "subscribe", window_hours: 168 },
+          control_group: 10,
+          groups: [
+            group("a", { exposed: 1800, converted: 250, conversion_rate: 0.1389 }),
+            group("control", { exposed: 200, converted: 18, conversion_rate: 0.09 }),
+          ],
+          lift: 0.5432,
+          added_conversions: 88,
+          confidence: 0.9871,
+        }),
+        paths: {
+          offer: experimentResult({
+            groups: [
+              group("a", { exposed: 550, clicked: 0, click_rate: 0 }),
+              group("b", { exposed: 550, clicked: 0, click_rate: 0 }),
+            ],
+          }),
+        },
+      },
+    });
+    const text = (await m.handleJourneyReport("t", { project_id: "p1", journey_id: "j1" }))
+      .content[0].text;
+    expect(text).toContain("Left: 1,200 finished, 250 reached the goal, 50 expired");
+    expect(text).toContain("| opened_app | 1,800 | 0 | yes: 1,100, no: 700 |");
+    expect(text).toContain("## Goal experiment");
+    expect(text).toContain("Lift: +54.3% | Confidence: 98.7%");
+    expect(text).toContain("Added conversions: 88");
+    expect(text).toContain("## A/B split at step offer");
   });
 });

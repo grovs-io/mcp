@@ -22,6 +22,7 @@ const {
   handleCreateSegment,
   handleSegmentBreakdown,
   handleListSegments,
+  handleSegmentFields,
   segmentDefinition,
   registerSegmentTools,
 } = await import("../tools/segments.js");
@@ -172,6 +173,143 @@ describe("registered segment tools", () => {
     });
     expect(vi.mocked(api.projectPost).mock.calls[0][3]).toMatchObject({
       definition: { version: 1 },
+    });
+  });
+});
+
+// Shapes match the backend responses.
+describe("segment building blocks", () => {
+  const catalogue = {
+    version: 1,
+    limits: {
+      groups: 5,
+      conditions_per_group: 10,
+      filters: 5,
+      values: 100,
+      value_bytes: 256,
+      identifier_list: 100000,
+    },
+    conditions: [
+      { type: "event", event_types: ["app_open", "custom"], max_window_days: 90, negatable: true },
+      {
+        type: "profile",
+        ops: ["is", "is_set"],
+        property_prefix: "properties.",
+        property_keys: ["plan", "email", "customerEmail", "is_premium", "first_name"],
+      },
+      { type: "identifier", ops: ["is", "in_list"], valueless_ops: ["in_list"] },
+      {
+        type: "purchase",
+        enabled: false,
+        purchase_types: ["subscription"],
+        max_window_days: 365,
+        negatable: true,
+      },
+    ],
+  };
+
+  it("hides the identifier condition and profile keys that identify people", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue(catalogue);
+    const text = (await handleSegmentFields("t", { project_id: "p1" })).content[0].text;
+    expect(text).toContain(
+      "Limits: 5 groups, 10 conditions per group, 5 filters, 100 values per condition",
+    );
+    expect(text).toContain('"property_keys":["plan","is_premium"]');
+    expect(text).not.toMatch(/email|customerEmail|first_name/);
+    expect(text).not.toContain("- identifier:");
+    expect(text).toContain(
+      "- purchase: not available (revenue collection is off for this project)",
+    );
+  });
+});
+
+describe("saved segments and their breakdowns", () => {
+  it("lists a fresh segment that has no size yet next to a measured one", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      segments: [
+        {
+          id: "seg_new",
+          name: "Trial users",
+          description: null,
+          definition: def,
+          definition_hash: "h1",
+          archived: false,
+          has_identifier_list: false,
+          identifier_list: null,
+          size: null,
+          created_at: "2026-12-06T10:00:00Z",
+          updated_at: "2026-12-06T10:00:00Z",
+        },
+        {
+          id: "seg_old",
+          name: "Buyers",
+          description: "Bought in the last 30 days",
+          definition: def,
+          definition_hash: "h2",
+          archived: false,
+          has_identifier_list: false,
+          identifier_list: null,
+          size: { date: "2026-12-06", persons: 15230, devices: 18044 },
+          created_at: "2026-10-01T10:00:00Z",
+          updated_at: "2026-11-20T10:00:00Z",
+        },
+      ],
+      truncated: false,
+    });
+    const text = (await handleListSegments("t", { project_id: "p1" })).content[0].text;
+    expect(text).toContain("| seg_new | Trial users | not measured yet | No |");
+    expect(text).toContain("| seg_old | Buyers | 15,230 people (Dec 6, 2026) | No |");
+    expect(text).not.toContain("200 most recent");
+  });
+
+  it("shows campaign names, not ids, when splitting by campaign", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      by: "campaign",
+      total_persons: 400,
+      result_id: "0123456789abcdef0123456789abcdef",
+      buckets: [
+        { value: "17", label: "Black Friday", persons: 300 },
+        { value: "", label: "(none)", persons: 100 },
+      ],
+    });
+    const text = (
+      await handleSegmentBreakdown("t", { project_id: "p1", segment_id: "seg_old", by: "campaign" })
+    ).content[0].text;
+    expect(text).toContain("Total: 400 people");
+    expect(text).toContain("| Black Friday | 300 | 75.0% |");
+    expect(text).toContain("| (none) | 100 | 25.0% |");
+  });
+
+  it("does not divide by zero for an empty segment", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      by: "country",
+      total_persons: 0,
+      result_id: "0123456789abcdef0123456789abcdef",
+      buckets: [],
+    });
+    const text = (
+      await handleSegmentBreakdown("t", { project_id: "p1", segment_id: "seg_new", by: "country" })
+    ).content[0].text;
+    expect(text).toContain("Total: 0 people");
+    expect(text).not.toMatch(/NaN|Infinity/);
+  });
+
+  it("passes result_id on so a second split reuses the first result", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      by: "platform",
+      total_persons: 1,
+      result_id: "r",
+      buckets: [],
+    });
+    await handleSegmentBreakdown("t", {
+      project_id: "p1",
+      segment_id: "seg_old",
+      by: "platform",
+      result_id: "0123456789abcdef0123456789abcdef",
+    });
+    expect(vi.mocked(api.projectPost).mock.calls[0][3]).toEqual({
+      by: "platform",
+      result_id: "0123456789abcdef0123456789abcdef",
     });
   });
 });

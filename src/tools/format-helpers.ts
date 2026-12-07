@@ -55,7 +55,7 @@ export function cents(v: unknown): string {
   if (v === null || v === undefined) return "$0.00";
   const n = Number(v);
   if (Number.isNaN(n)) return "$0.00";
-  return `$${(n / 100).toFixed(2)}`;
+  return `${n < 0 ? "-" : ""}$${(Math.abs(n) / 100).toFixed(2)}`;
 }
 
 export function pct(v: unknown): string {

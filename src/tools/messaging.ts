@@ -32,13 +32,23 @@ function morePages(data: Obj): string[] {
 }
 
 function signed(v: unknown): string {
-  if (v === null || v === undefined) return "not enough data";
   const n = Number(v) * 100;
   return `${n >= 0 ? "+" : ""}${n.toFixed(1)}%`;
 }
 
 function orDash(v: unknown, f: (x: unknown) => string): string {
   return v === null || v === undefined ? val(v) : f(v);
+}
+
+function liftLine(exp: Obj): string {
+  if (exp.lift !== null && exp.lift !== undefined)
+    return `Lift: ${signed(exp.lift)} | Confidence: ${orDash(exp.confidence, pct)}`;
+  if (!exp.goal)
+    return "Lift: needs a conversion goal. Compare variants on clicks with the Confidence column.";
+  const groups = (exp.groups as Obj[] | undefined) ?? [];
+  if (!groups.some((g) => g.id === "control"))
+    return "Lift: needs a control group. Compare variants with the Confidence column.";
+  return `Lift: not enough data | Confidence: ${orDash(exp.confidence, pct)}`;
 }
 
 export function formatExperiment(exp: Obj): string[] {
@@ -69,7 +79,7 @@ export function formatExperiment(exp: Obj): string[] {
       ]),
     ),
   );
-  lines.push(`Lift: ${signed(exp.lift)} | Confidence: ${orDash(exp.confidence, pct)}`);
+  lines.push(liftLine(exp));
   if (exp.added_conversions !== null && exp.added_conversions !== undefined)
     lines.push(`Added conversions: ${num(exp.added_conversions)}`);
   if (exp.more_people_needed)

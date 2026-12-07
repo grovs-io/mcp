@@ -4,7 +4,7 @@ import { projectPost, HEAVY_TIMEOUT_MS } from "../api-client.js";
 import { runWithAuth, success, format, type ToolResult } from "./run.js";
 import { val, num, pct, date, yesNo, expectKey, expectArray, table } from "./format-helpers.js";
 import { projectId, ENUMS } from "./schemas.js";
-import { assertNotIdentity } from "./identity.js";
+import { assertNotIdentity, isIdentityField } from "./identity.js";
 import type { Obj } from "./utils.js";
 
 const heavy = { timeoutMs: HEAVY_TIMEOUT_MS };
@@ -70,6 +70,9 @@ export function formatSegmentFields(data: Obj): string {
   );
   for (const c of expectArray(data, "conditions", lines) ?? []) {
     const { type, ...rest } = c;
+    if (type === "identifier") continue;
+    if (Array.isArray(rest.property_keys))
+      rest.property_keys = rest.property_keys.filter((k) => !isIdentityField(String(k), []));
     if (type === "purchase" && rest.enabled === false) {
       lines.push(`- purchase: not available (revenue collection is off for this project)`);
       continue;

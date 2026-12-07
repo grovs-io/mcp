@@ -103,7 +103,7 @@ export function formatKeyMetrics(data: Obj): string {
   );
   if (unsupported.length) {
     lines.push("", `Not available with these filters: ${unsupported.join(", ")}`);
-  } else if (REVENUE_KEYS.some((k) => Number(m[k]) > 0)) {
+  } else if (REVENUE_KEYS.some((k) => (Number(m[k]) || 0) !== 0)) {
     lines.push(
       `Revenue: ${cents(m.revenue)} | Units sold: ${num(m.units_sold)} | First-time purchases: ${num(m.first_time_purchases)} | Cancellations: ${num(m.cancellations)}`,
     );
