@@ -89,9 +89,9 @@ export function formatDashboard(d: Obj): string[] {
     `## ${val(d.name)} (ID ${val(d.id)}, ${widgets.length} widget${widgets.length === 1 ? "" : "s"})`,
   ];
   for (const w of widgets) {
-    lines.push(
-      `- ${val(w.title)}: ${describeQuery((w.query as Obj) ?? {})} (${val(w.viz)}, ${val(w.size)})`,
-    );
+    // Panel widgets render a curated dashboard panel instead of a stored query.
+    const body = w.kind === "panel" ? val(w.panel) : describeQuery((w.query as Obj) ?? {});
+    lines.push(`- ${val(w.title)}: ${body} (${val(w.viz)}, ${val(w.size)})`);
   }
   return lines;
 }

@@ -28,9 +28,10 @@ export interface FieldValuesArgs {
 }
 
 function nextPage(cursor: unknown): string[] {
+  // Link/campaign cursors come back as integers; the cursor input schema is string-only.
   return cursor === null || cursor === undefined
     ? []
-    : ["", `More results: call again with cursor: ${JSON.stringify(cursor)}`];
+    : ["", `More results: call again with cursor: ${JSON.stringify(String(cursor))}`];
 }
 
 export function formatEvents(data: Obj): string {

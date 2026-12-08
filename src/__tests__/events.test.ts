@@ -66,6 +66,15 @@ describe("search_events", () => {
     expect(text).toContain("| screen_view | Hub |");
     expect(text).toMatch(/\| \u2014 \|$/m);
   });
+
+  it("quotes a numeric cursor so the follow-up call matches the string-only input schema", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      data: [{ created_at: "2026-12-05T15:00:00Z", event_type: "install" }],
+      next_cursor: 123,
+    });
+    const text = (await handleSearchEvents("t", { project_id: "p1" })).content[0].text;
+    expect(text).toContain('cursor: "123"');
+  });
 });
 
 describe("list_event_fields", () => {

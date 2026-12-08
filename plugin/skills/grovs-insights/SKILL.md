@@ -7,7 +7,7 @@ description: Answer product questions with Grovs analytics. Headline numbers, me
 
 ## Steps
 
-1. **Check the project.** Call `get_status`. Take the project ID (use the Prod or Test Project ID, not the instance ID) and check that `analytics` is in the features.
+1. **Check the project.** Call `get_status`. Take the project ID (use the Prod or Test Project ID, not the instance ID) and check that `analytics` is in the features. If you already have the project_id from this conversation, skip `get_status` and just try the tool: the error message says if analytics isn't available.
 2. **Pick the tool.**
    - Headline numbers: `get_key_metrics`.
    - "X by Y" or trends: `query_metric` with `metric`, `group_by`, `granularity` (day, week or month) and `compare: true` for the previous period.

@@ -556,7 +556,22 @@ describe("helper edge cases", () => {
     // pct is exercised through formatAnalyticsOverview
     const out = formatAnalyticsOverview({
       metrics: {
-        current: { views: 1, opens: 0, installs: 0, app_opens: 0, new_users: 0, returning_users: 0, returning_rate: "abc", reinstalls: 0, referred_users: 0, revenue: 0, units_sold: 0, cancellations: 0, arpu: 0, arppu: 0 },
+        current: {
+          views: 1,
+          opens: 0,
+          installs: 0,
+          app_opens: 0,
+          new_users: 0,
+          returning_users: 0,
+          returning_rate: "abc",
+          reinstalls: 0,
+          referred_users: 0,
+          revenue: 0,
+          units_sold: 0,
+          cancellations: 0,
+          arpu: 0,
+          arppu: 0,
+        },
       },
     });
     expect(out).toContain("0%");
@@ -566,7 +581,15 @@ describe("helper edge cases", () => {
   it("cents handles NaN input", () => {
     const out = formatListCampaigns({
       campaigns: [
-        { id: 1, name: "X", total_views: 0, total_opens: 0, total_installs: 0, total_revenue: "not-a-number", archived: false },
+        {
+          id: 1,
+          name: "X",
+          total_views: 0,
+          total_opens: 0,
+          total_installs: 0,
+          total_revenue: "not-a-number",
+          archived: false,
+        },
       ],
       meta: { page: 1, total_pages: 1, per_page: 20, total_entries: 1 },
     });
@@ -689,7 +712,7 @@ describe("formatStatus with setup and features", () => {
   });
   it("points to the next setup step", () => {
     expect(formatStatus(fullStatus)).toContain(
-      "Prod project has no redirect configuration yet: run configure_redirects",
+      "Prod project has no default fallback URL set: run configure_redirects",
     );
   });
   it("says when MAU is unavailable", () => {

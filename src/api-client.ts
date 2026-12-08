@@ -55,6 +55,8 @@ async function request(
       method,
       headers: {
         Authorization: `Bearer ${token}`,
+        // Without this, Rails can't resolve a JSON format and falls back to an empty public/404.html.
+        Accept: "application/json",
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
       signal: AbortSignal.timeout(timeoutMs),
@@ -101,7 +103,12 @@ export async function projectPost(
       opts,
     );
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404 && err.message === "Not Found") {
+    // A missing EE route answers {"error":"Not Found"} as JSON, or an empty/HTML 404 without Accept.
+    if (
+      err instanceof ApiError &&
+      err.status === 404 &&
+      (err.message === "Not Found" || err.message.startsWith("Grovs server error (HTTP 404"))
+    ) {
       throw new ApiError(404, UNAVAILABLE, err.code);
     }
     throw err;

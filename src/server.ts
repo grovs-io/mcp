@@ -116,11 +116,7 @@ export function createServer(): McpServer {
       description:
         "Create a deep link in a project. Only 'name' is required — the URL path is auto-generated from the name. Optionally set title/subtitle for link previews, tags for organization, and a data payload that gets passed to the app on open.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
+        project_id: projectId,
         name: z.string().describe("Link name (also used to generate the URL slug)"),
         path: z
           .string()
@@ -164,11 +160,7 @@ export function createServer(): McpServer {
       description:
         "Look up a deep link by its path slug or full URL. Returns full link details including preview metadata, tags, data payload, and custom redirects.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
+        project_id: projectId,
         path: z
           .string()
           .describe(
@@ -187,11 +179,7 @@ export function createServer(): McpServer {
       description:
         "Update a deep link. Only the fields you pass change. Note: updating a link removes a preview image uploaded in the Grovs dashboard; pass image_url to keep a preview image.",
       inputSchema: {
-        project_id: z
-          .string()
-          .describe(
-            "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)",
-          ),
+        project_id: projectId,
         link_id: z.int().positive().describe("Numeric link ID from search_links or get_link"),
         name: z.string().optional().describe("New link name"),
         path: z.string().optional().describe("New URL path slug"),
@@ -269,11 +257,8 @@ export function createServer(): McpServer {
         "Get aggregated analytics for a project: views, opens, installs, new/returning users, revenue. Compares current period vs previous period. Defaults to last 30 days. For filtered numbers, revenue per user or retention, use get_key_metrics, query_metric or get_retention.",
       inputSchema: {
         project_id: projectId,
-        start_date: z
-          .string()
-          .optional()
-          .describe("Start date (YYYY-MM-DD), defaults to 30 days ago"),
-        end_date: z.string().optional().describe("End date (YYYY-MM-DD), defaults to today"),
+        start_date: startDate,
+        end_date: endDate,
         platform,
       },
     },
@@ -296,8 +281,8 @@ export function createServer(): McpServer {
           .describe(
             "Link path slug (e.g. 'summer-sale') or full URL (e.g. 'https://myapp.grovs.io/summer-sale')",
           ),
-        start_date: z.string().optional().describe("Start date (YYYY-MM-DD)"),
-        end_date: z.string().optional().describe("End date (YYYY-MM-DD)"),
+        start_date: startDate,
+        end_date: endDate,
       },
     },
     ({ project_id, path, start_date, end_date }, extra) =>
@@ -318,8 +303,8 @@ export function createServer(): McpServer {
         "Get the top links ranked by installs (links created by the SDK are left out), with installs, opens, views and reinstalls. Defaults to the top 10 over the last 30 days.",
       inputSchema: {
         project_id: projectId,
-        start_date: z.string().optional().describe("Start date (YYYY-MM-DD)"),
-        end_date: z.string().optional().describe("End date (YYYY-MM-DD)"),
+        start_date: startDate,
+        end_date: endDate,
         platform,
         limit: z
           .int()

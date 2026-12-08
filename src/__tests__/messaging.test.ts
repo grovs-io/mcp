@@ -78,6 +78,22 @@ describe("lists", () => {
     expect(text).toContain("| c1 | Promo | sent |");
     expect(text).toContain('after: "c1"');
   });
+
+  it("shows the resolved person count for a segment audience, not the empty recipient list", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      push_campaigns: [
+        {
+          id: "c2",
+          name: "Segment push",
+          status: "sent",
+          audience: { type: "segment", recipients_count: 0 },
+          report: { delivered: 900, opened: 300, audience: { persons: 1000, devices: 1200 } },
+        },
+      ],
+    });
+    const text = (await m.handleListPush("t", { project_id: "p1" })).content[0].text;
+    expect(text).toContain("| c2 | Segment push | sent | segment (1,000) |");
+  });
 });
 
 describe("get_experiment_results", () => {
@@ -173,7 +189,8 @@ describe("registerMessagingTools", () => {
     const client = new Client({ name: "c", version: "0" });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(a), client.connect(b)]);
-    const names = (await client.listTools()).tools.map((t) => t.name).sort();
+    const tools = (await client.listTools()).tools;
+    const names = tools.map((t) => t.name).sort();
     expect(names).toEqual(
       [
         "list_push_campaigns",
@@ -187,6 +204,12 @@ describe("registerMessagingTools", () => {
         "get_experiment_results",
       ].sort(),
     );
+
+    // live/paused only ever apply to journey-step campaigns, which the list endpoint excludes.
+    const pushStatusEnum = tools.find((t) => t.name === "list_push_campaigns")?.inputSchema
+      .properties?.status.enum;
+    expect(pushStatusEnum).not.toContain("live");
+    expect(pushStatusEnum).not.toContain("paused");
   });
 });
 

@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { projectPost, HEAVY_TIMEOUT_MS } from "../api-client.js";
+import { projectPost, HEAVY_TIMEOUT_MS, ApiError } from "../api-client.js";
 import { runWithAuth, success, format, type ToolResult } from "./run.js";
 import { val, num, pct, date, yesNo, expectKey, expectArray, table } from "./format-helpers.js";
 import { projectId, ENUMS } from "./schemas.js";
@@ -176,14 +176,24 @@ export async function handleSegmentBreakdown(
   a: { project_id: string; segment_id: string; by: string; result_id?: string },
 ): Promise<ToolResult> {
   assertNotIdentity(a.by, ENUMS.breakdown_dimensions);
-  const body = { by: a.by, ...(a.result_id ? { result_id: a.result_id } : {}) };
-  const data = await projectPost(
-    token,
-    a.project_id,
-    `segments/${encodeURIComponent(a.segment_id)}/breakdown`,
-    body,
-    heavy,
-  );
+  const path = `segments/${encodeURIComponent(a.segment_id)}/breakdown`;
+  let data: unknown;
+  try {
+    data = await projectPost(
+      token,
+      a.project_id,
+      path,
+      { by: a.by, ...(a.result_id ? { result_id: a.result_id } : {}) },
+      heavy,
+    );
+  } catch (err) {
+    // A stale result_id (410 "gone") just needs a fresh result; drop it and retry once.
+    if (a.result_id && err instanceof ApiError && err.status === 410) {
+      data = await projectPost(token, a.project_id, path, { by: a.by }, heavy);
+    } else {
+      throw err;
+    }
+  }
   return success(format(data, formatBreakdown));
 }
 

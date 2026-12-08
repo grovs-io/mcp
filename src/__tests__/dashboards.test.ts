@@ -93,6 +93,29 @@ describe("list_dashboards", () => {
     expect(text).toContain("## Growth (ID 3, 1 widget)");
     expect(text).toContain("- Installs by country: installs by country (bar, md)");
   });
+
+  it("shows the panel name for a panel widget instead of an empty query", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      dashboards: [
+        {
+          id: 4,
+          name: "Overview",
+          widgets: [
+            {
+              title: "Acquisition",
+              kind: "panel",
+              panel: "acquisition_channels",
+              viz: "bar",
+              size: "lg",
+              query: {},
+            },
+          ],
+        },
+      ],
+    });
+    const text = (await handleListDashboards("t", { project_id: "p1" })).content[0].text;
+    expect(text).toContain("- Acquisition: acquisition_channels (bar, lg)");
+  });
 });
 
 describe("registerDashboardTools", () => {

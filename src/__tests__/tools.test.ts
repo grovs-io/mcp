@@ -141,9 +141,7 @@ describe("handlers propagate errors", () => {
 
   it("handleGetLinkAnalytics throws on failure", async () => {
     vi.mocked(api.getLinkAnalytics).mockRejectedValueOnce(new Error("Bad request"));
-    await expect(handleGetLinkAnalytics("tok", "p1", { path: "x" })).rejects.toThrow(
-      "Bad request",
-    );
+    await expect(handleGetLinkAnalytics("tok", "p1", { path: "x" })).rejects.toThrow("Bad request");
   });
 
   it("handleGetTopLinks throws on failure", async () => {
@@ -208,7 +206,6 @@ describe("handlers propagate errors", () => {
     vi.mocked(api.archiveCampaign).mockRejectedValueOnce(new ApiError(404, "Campaign not found"));
     await expect(handleArchiveCampaign("tok", "p1", 999)).rejects.toThrow("Campaign not found");
   });
-
 });
 
 // --- runWithAuth: single error boundary ---
@@ -309,10 +306,7 @@ describe("format()", () => {
   });
 
   it("appends _warning when present in response", () => {
-    const result = format(
-      { key: "val", _warning: "Quota exceeded" },
-      (d) => `formatted:${d.key}`,
-    );
+    const result = format({ key: "val", _warning: "Quota exceeded" }, (d) => `formatted:${d.key}`);
     expect(result).toBe("formatted:val\n\nQuota exceeded");
   });
 
@@ -406,7 +400,10 @@ describe("handler success", () => {
     expect(text).toContain("$2500.00");
     expect(text).toContain("Empty Campaign");
     expect(text).toContain("$0.00");
-    expect(vi.mocked(api.searchCampaigns)).toHaveBeenCalledWith("tok", "p1", { page: 2, per_page: 10 });
+    expect(vi.mocked(api.searchCampaigns)).toHaveBeenCalledWith("tok", "p1", {
+      page: 2,
+      per_page: 10,
+    });
   });
 
   it("handleListCampaigns shows empty state", async () => {
@@ -458,20 +455,32 @@ describe("handler success", () => {
       campaign_id: 42,
     });
 
-    expect(vi.mocked(api.createLink)).toHaveBeenCalledWith("tok", "p1", expect.objectContaining({
-      campaign_id: 42,
-    }));
+    expect(vi.mocked(api.createLink)).toHaveBeenCalledWith(
+      "tok",
+      "p1",
+      expect.objectContaining({
+        campaign_id: 42,
+      }),
+    );
   });
 
   it("handleUpdateLink passes campaign_id through to API", async () => {
-    vi.mocked(api.searchLinks).mockResolvedValueOnce({ links: [{ id: 1, path: "basic" }], meta: {} });
+    vi.mocked(api.searchLinks).mockResolvedValueOnce({
+      links: [{ id: 1, path: "basic" }],
+      meta: {},
+    });
     vi.mocked(api.updateLink).mockResolvedValueOnce(minimalLink);
 
     await handleUpdateLink("tok", "p1", 1, { campaign_id: 42 });
 
-    expect(vi.mocked(api.updateLink)).toHaveBeenCalledWith("tok", "p1", 1, expect.objectContaining({
-      campaign_id: 42,
-    }));
+    expect(vi.mocked(api.updateLink)).toHaveBeenCalledWith(
+      "tok",
+      "p1",
+      1,
+      expect.objectContaining({
+        campaign_id: 42,
+      }),
+    );
   });
 
   it("handleGetUsage renders usage within limits", async () => {
@@ -686,5 +695,22 @@ describe("handleUpdateLink keeps what the caller did not change", () => {
     await expect(handleUpdateLink("t", "p1", 7, { title: "x" })).rejects.toThrow(
       /Link 7 was not found/,
     );
+  });
+
+  it("retries with active:false to find an archived link", async () => {
+    vi.mocked(api.searchLinks)
+      .mockResolvedValueOnce({ links: [], meta: {} })
+      .mockResolvedValueOnce({ links: [{ id: 7, path: "promo", data: null }], meta: {} });
+    vi.mocked(api.updateLink).mockResolvedValue({ link: { id: 7 } });
+    const today = new Date().toISOString().slice(0, 10);
+    await handleUpdateLink("t", "p1", 7, { title: "New" });
+    expect(api.searchLinks).toHaveBeenLastCalledWith("t", "p1", {
+      link_id: 7,
+      per_page: 1,
+      start_date: today,
+      end_date: today,
+      active: false,
+    });
+    expect(api.updateLink).toHaveBeenCalledWith("t", "p1", 7, { title: "New" });
   });
 });

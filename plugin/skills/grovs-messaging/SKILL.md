@@ -7,7 +7,7 @@ description: Report on Grovs push campaigns, in-app messages, surveys, journeys 
 
 ## Steps
 
-1. **Check the feature.** Call `get_status` and check the features list. If the feature you need (push campaigns, in-app messages or journeys) is missing, tell the user these tools need Grovs Enterprise Edition.
+1. **Check the feature.** Call `get_status` and check the features list. If the feature you need (push campaigns, in-app messages or journeys) is missing, tell the user these tools need Grovs Enterprise Edition. If you already have the project_id from this conversation, skip `get_status` and just try the tool: the error message says if the feature isn't available.
 2. **Find the item.** Use the list tool, then the report tool with the ID it returns:
 
 | Question about | Find it | Then |

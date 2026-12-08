@@ -3,7 +3,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
-vi.mock("../api-client.js", () => ({
+vi.mock("../api-client.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api-client.js")>()),
   HEAVY_TIMEOUT_MS: 95_000,
   projectPost: vi.fn(),
 }));
@@ -120,6 +121,30 @@ describe("get_segment_breakdown", () => {
     expect(vi.mocked(api.projectPost).mock.calls[0][2]).toBe("segments/a%2Fb/breakdown");
     expect(text).toContain("| RO | 150 | 75.0% |");
     expect(text).toContain('result_id "r1"');
+  });
+
+  it("drops an expired result_id and retries once", async () => {
+    vi.mocked(api.projectPost)
+      .mockRejectedValueOnce(new api.ApiError(410, "This result has expired", "result_expired"))
+      .mockResolvedValueOnce({ by: "country", total_persons: 10, buckets: [] });
+    const text = (
+      await handleSegmentBreakdown("t", {
+        project_id: "p1",
+        segment_id: "seg1",
+        by: "country",
+        result_id: "0123456789abcdef0123456789abcdef",
+      })
+    ).content[0].text;
+    expect(api.projectPost).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.projectPost).mock.calls[1][3]).toEqual({ by: "country" });
+    expect(text).toContain("Total: 10 people");
+  });
+
+  it("lets other breakdown errors through unchanged", async () => {
+    vi.mocked(api.projectPost).mockRejectedValueOnce(new api.ApiError(429, "busy", "segment_busy"));
+    await expect(
+      handleSegmentBreakdown("t", { project_id: "p1", segment_id: "seg1", by: "country" }),
+    ).rejects.toThrow("busy");
   });
 });
 

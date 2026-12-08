@@ -91,8 +91,9 @@ function instanceNotes(inst: Obj): string[] {
     const p = inst[key] as Obj | null;
     if (!p) continue;
     if (!p.has_redirect_config) {
+      // has_redirect_config really means "has a default fallback URL set" (mcp_project_status_serializer).
       notes.push(
-        `${label} project has no redirect configuration yet: run configure_redirects before creating links`,
+        `${label} project has no default fallback URL set: run configure_redirects before creating links`,
       );
     } else if (!p.has_links) {
       notes.push(`${label} project has no links yet: use create_link`);
@@ -261,7 +262,9 @@ export function formatSearchLinks(data: Obj): string {
 function formatMetricBlock(m: Obj, label: string): string {
   const lines: string[] = [];
   lines.push(`**${label}:**`);
-  lines.push(`  Views: ${val(m.views)} | Opens: ${val(m.opens)} | Installs (incl. reinstalls): ${val(m.installs)}`);
+  lines.push(
+    `  Views: ${val(m.views)} | Opens: ${val(m.opens)} | Installs (incl. reinstalls): ${val(m.installs)}`,
+  );
   lines.push(
     `  App opens: ${val(m.app_opens)} | New users: ${val(m.new_users)} | Returning: ${val(m.returning_users)} (${pct(m.returning_rate)})`,
   );

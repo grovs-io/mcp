@@ -103,11 +103,14 @@ export function formatPushList(data: Obj): string {
       rows.map((c) => {
         const r = (c.report as Obj | undefined) ?? {};
         const aud = (c.audience as Obj | undefined) ?? {};
+        // recipients_count only counts frozen identifier lists; segments resolve to report.audience.persons.
+        const count =
+          aud.type === "segment" ? (r.audience as Obj | undefined)?.persons : aud.recipients_count;
         return [
           c.id,
           c.name,
           c.status,
-          `${val(aud.type)} (${num(aud.recipients_count)})`,
+          `${val(aud.type)} (${num(count)})`,
           num(r.delivered),
           num(r.opened),
           date(c.started_at ?? c.scheduled_at),
@@ -447,18 +450,9 @@ export async function handleExperiment(
 
 // ── Registration ──
 
+// live/paused only exist for journey-step campaigns, which the backend list excludes.
 const pushStatus = z
-  .enum([
-    "draft",
-    "scheduled",
-    "evaluating",
-    "sending",
-    "sent",
-    "failed",
-    "cancelled",
-    "live",
-    "paused",
-  ])
+  .enum(["draft", "scheduled", "evaluating", "sending", "sent", "failed", "cancelled"])
   .optional();
 const inAppStatus = z
   .enum(["draft", "preparing", "scheduled", "live", "paused", "ended"])

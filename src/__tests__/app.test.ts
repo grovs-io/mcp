@@ -16,9 +16,7 @@ beforeEach(() => {
   _ipRequests.clear();
   _tokenCache.clear();
   // Default: Rails says token is valid. Individual tests override.
-  vi.spyOn(global, "fetch").mockResolvedValue(
-    mockFetchResponse(200, { valid: true }),
-  );
+  vi.spyOn(global, "fetch").mockResolvedValue(mockFetchResponse(200, { valid: true }));
 });
 
 afterEach(() => {
@@ -195,7 +193,10 @@ describe("rate limiting", () => {
     // Pre-fill the rate limit bucket for the test IP
     const ip = "::ffff:127.0.0.1";
     const now = Date.now();
-    _ipRequests.set(ip, Array.from({ length: 100 }, () => now));
+    _ipRequests.set(
+      ip,
+      Array.from({ length: 100 }, () => now),
+    );
 
     const res = await request(app).post("/mcp").send({});
 

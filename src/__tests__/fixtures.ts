@@ -83,8 +83,24 @@ export const archivedLink = {
 
 export const searchLinksPage = {
   links: [
-    { id: 1, name: "Link A", path: "a", total_views: 100, total_opens: 50, total_installs: 10, active: true },
-    { id: 2, name: "Link B", path: "b", total_views: 200, total_opens: 80, total_installs: 20, active: false },
+    {
+      id: 1,
+      name: "Link A",
+      path: "a",
+      total_views: 100,
+      total_opens: 50,
+      total_installs: 10,
+      active: true,
+    },
+    {
+      id: 2,
+      name: "Link B",
+      path: "b",
+      total_views: 200,
+      total_opens: 80,
+      total_installs: 20,
+      active: false,
+    },
   ],
   meta: { page: 1, total_pages: 3, per_page: 20, total_entries: 42 },
 };
@@ -99,16 +115,36 @@ export const searchLinksEmpty = {
 export const analyticsOverview = {
   metrics: {
     current: {
-      views: 500, opens: 200, installs: 50, app_opens: 180,
-      new_users: 40, returning_users: 160, returning_rate: 0.8,
-      reinstalls: 5, referred_users: 10,
-      revenue: 0, units_sold: 0, cancellations: 0, arpu: 0, arppu: 0,
+      views: 500,
+      opens: 200,
+      installs: 50,
+      app_opens: 180,
+      new_users: 40,
+      returning_users: 160,
+      returning_rate: 0.8,
+      reinstalls: 5,
+      referred_users: 10,
+      revenue: 0,
+      units_sold: 0,
+      cancellations: 0,
+      arpu: 0,
+      arppu: 0,
     },
     previous: {
-      views: 400, opens: 150, installs: 30, app_opens: 120,
-      new_users: 25, returning_users: 95, returning_rate: 0.633,
-      reinstalls: 2, referred_users: 8,
-      revenue: 0, units_sold: 0, cancellations: 0, arpu: 0, arppu: 0,
+      views: 400,
+      opens: 150,
+      installs: 30,
+      app_opens: 120,
+      new_users: 25,
+      returning_users: 95,
+      returning_rate: 0.633,
+      reinstalls: 2,
+      referred_users: 8,
+      revenue: 0,
+      units_sold: 0,
+      cancellations: 0,
+      arpu: 0,
+      arppu: 0,
     },
   },
 };
@@ -117,16 +153,20 @@ export const linkAnalytics = {
   link_path: "summer-sale",
   metrics: {
     "2026-04-01": {
-      view: 100, open: 50, install: 10, reinstall: 1,
-      reactivation: 2, app_open: 48, user_referred: 5, avg_engagement_time: 120,
+      view: 100,
+      open: 50,
+      install: 10,
+      reinstall: 1,
+      reactivation: 2,
+      app_open: 48,
+      user_referred: 5,
+      avg_engagement_time: 120,
     },
   },
 };
 
 export const topLinks = {
-  links: [
-    { name: "Top Link", path: "top", views: 999, opens: 500, installs: 100 },
-  ],
+  links: [{ name: "Top Link", path: "top", views: 999, opens: 500, installs: 100 }],
 };
 
 // --- Campaigns ---
@@ -152,12 +192,24 @@ export const archivedCampaign = {
 export const campaignListPage = {
   campaigns: [
     {
-      id: 1, name: "Campaign A", archived: false, created_at: "2026-03-01",
-      total_views: 1500, total_opens: 700, total_installs: 150, total_revenue: 250000,
+      id: 1,
+      name: "Campaign A",
+      archived: false,
+      created_at: "2026-03-01",
+      total_views: 1500,
+      total_opens: 700,
+      total_installs: 150,
+      total_revenue: 250000,
     },
     {
-      id: 2, name: "Empty Campaign", archived: true, created_at: "2026-01-15",
-      total_views: 0, total_opens: 0, total_installs: 0, total_revenue: 0,
+      id: 2,
+      name: "Empty Campaign",
+      archived: true,
+      created_at: "2026-01-15",
+      total_views: 0,
+      total_opens: 0,
+      total_installs: 0,
+      total_revenue: 0,
     },
   ],
   meta: { page: 2, total_pages: 3, per_page: 10, total_entries: 25 },
@@ -330,7 +382,15 @@ export const sdkConfigWithSensitive = {
 
 export const campaignListSingle = {
   campaigns: [
-    { id: 1, name: "Camp A", total_views: 100, total_opens: 50, total_installs: 10, total_revenue: 5000, archived: false },
+    {
+      id: 1,
+      name: "Camp A",
+      total_views: 100,
+      total_opens: 50,
+      total_installs: 10,
+      total_revenue: 5000,
+      archived: false,
+    },
   ],
   meta: { page: 1, total_pages: 1, per_page: 20, total_entries: 1 },
 };

@@ -83,16 +83,17 @@ export interface UpdateLinkInput extends Omit<UpdateLinkData, "data" | "custom_r
   custom_redirects?: Record<string, RedirectInput>;
 }
 
-async function findActiveLink(token: string, projectId: string, linkId: number): Promise<Obj> {
+async function findLinkRow(token: string, projectId: string, linkId: number): Promise<Obj> {
   const today = new Date().toISOString().slice(0, 10);
-  const found = (await api.searchLinks(token, projectId, {
-    link_id: linkId,
-    per_page: 1,
-    start_date: today,
-    end_date: today,
-  })) as Obj;
-  const row = (found.links as Obj[] | undefined)?.[0];
-  if (!row) throw new Error(`Link ${linkId} was not found among the active links of this project.`);
+  const params = { link_id: linkId, per_page: 1, start_date: today, end_date: today };
+  const found = (await api.searchLinks(token, projectId, params)) as Obj;
+  let row = (found.links as Obj[] | undefined)?.[0];
+  if (!row) {
+    // search_links defaults to active-only; archived links need an explicit active:false search.
+    const archived = (await api.searchLinks(token, projectId, { ...params, active: false })) as Obj;
+    row = (archived.links as Obj[] | undefined)?.[0];
+  }
+  if (!row) throw new Error(`Link ${linkId} was not found in this project.`);
   return row;
 }
 
@@ -104,7 +105,7 @@ export async function handleUpdateLink(
 ): Promise<ToolResult> {
   const { data, custom_redirects, ...rest } = input;
   const body: UpdateLinkData = { ...rest };
-  const current = await findActiveLink(token, projectId, linkId);
+  const current = await findLinkRow(token, projectId, linkId);
 
   const nextData = data === undefined ? (current.data as Record<string, unknown> | null) : data;
   if (nextData !== null && nextData !== undefined) body.data = JSON.stringify(nextData);

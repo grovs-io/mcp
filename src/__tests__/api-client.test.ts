@@ -55,6 +55,13 @@ describe("request: success", () => {
     expect(opts.headers.Authorization).toBe("Bearer tok123");
   });
 
+  it("always asks for JSON, so Rails doesn't fall back to an HTML 404 page", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({}));
+    await getStatus("tok");
+    const [, opts] = mockFetch.mock.calls[0];
+    expect(opts.headers.Accept).toBe("application/json");
+  });
+
   it("serializes body as JSON for POST requests", async () => {
     mockFetch.mockResolvedValueOnce(jsonResponse({ id: 1 }));
 
@@ -354,10 +361,21 @@ describe("error handling", () => {
     expect(err.message).toBe("Too many segment queries are running; retry shortly.");
   });
 
-  it("explains a bare 404 on a project route as an unavailable feature", async () => {
-    mockFetch.mockResolvedValue(
-      jsonResponse({ status: 404, error: "Not Found" }, 404, "Not Found"),
-    );
+  it("explains a JSON route-not-found 404 on a project route as an unavailable feature", async () => {
+    // CE server with Accept: application/json: the API-only app answers an unrouted EE path this way.
+    mockFetch.mockResolvedValue(jsonResponse({ status: 404, error: "Not Found" }, 404));
+    const err = await projectPost("t", "p1", "segments/list", {}).catch((e) => e);
+    expect(err.message).toContain("not available on this Grovs server");
+  });
+
+  it("explains a bare 404 with no JSON body as an unavailable feature", async () => {
+    // A proxy or HTML error page in front of the server.
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 404,
+      statusText: "Not Found",
+      json: () => Promise.reject(new SyntaxError("Unexpected end of input")),
+    });
     const err = await projectPost("t", "p1", "segments/list", {}).catch((e) => e);
     expect(err.message).toContain("not available on this Grovs server");
   });

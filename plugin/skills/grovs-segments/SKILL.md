@@ -7,7 +7,7 @@ description: Build and size an audience on Grovs. Draft a segment definition, es
 
 ## Steps
 
-1. **Check the feature.** Call `get_status` and check that `segments` is in the features. If it isn't, tell the user segments need Grovs Enterprise Edition.
+1. **Check the feature.** Call `get_status` and check that `segments` is in the features. If it isn't, tell the user segments need Grovs Enterprise Edition. If you already have the project_id from this conversation, skip `get_status` and just try the tool: the error message says if segments isn't available.
 2. **Learn the building blocks.** Call `get_segment_fields`. It lists the condition types, operators and limits for this project.
 3. **Draft and size it.** Write a definition and call `estimate_segment` with `definition`. Show the people and device counts. Adjust until the user is happy.
 4. **Save it.** Confirm the name with the user, then call `create_segment` with `name`, an optional `description` and the `definition`.
