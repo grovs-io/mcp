@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { connect, call } from "./connect.js";
 
 vi.mock("../api-client.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api-client.js")>()),
@@ -120,6 +121,14 @@ describe("instance reads", () => {
     const text = (await p.handleMembers("t", { instance_id: "i" })).content[0].text;
     expect(api.instanceRequest).toHaveBeenCalledWith("t", "POST", "i", "members");
     expect(text).toContain("| Ana | ana@acme.com | admin |");
+  });
+
+  it("flags a pending member in the list", async () => {
+    vi.mocked(api.instanceRequest).mockResolvedValueOnce({
+      members: [{ name: null, email: "bo@acme.com", role: "member", pending: true }],
+    });
+    const text = (await p.handleMembers("t", { instance_id: "i" })).content[0].text;
+    expect(text).toContain("| — | bo@acme.com | member (pending) |");
   });
 
   it("shows setup progress filtered by category", async () => {
@@ -303,5 +312,140 @@ describe("settings writes", () => {
       "setup_progress",
       body,
     );
+  });
+});
+
+describe("team writes", () => {
+  const tools = () => connect((s) => p.registerProjectTools(s, { write: true }));
+
+  it.each([
+    ["invite_member", { email: "a@b.co", role: "member" }],
+    ["update_member_role", { email: "a@b.co", role: "admin" }],
+    ["remove_member", { email: "a@b.co" }],
+  ])("%s is refused without confirm before any call", async (name, args) => {
+    const r = await call(await tools(), name, { instance_id: "i", ...args });
+    expect(r.isError).toBe(true);
+    expect(api.instanceRequest).not.toHaveBeenCalled();
+  });
+
+  it("remove_member's description only mentions the email, not a role", async () => {
+    const client = await tools();
+    const { tools: list } = await client.listTools();
+    const t = list.find((x) => x.name === "remove_member")!;
+    expect(t.description).not.toMatch(/role/i);
+  });
+
+  it("refuses a bad email or role", async () => {
+    const client = await tools();
+    for (const args of [
+      { email: "nope", role: "member" },
+      { email: "a@b.co", role: "owner" },
+    ]) {
+      const r = await call(client, "invite_member", { instance_id: "i", ...args, confirm: true });
+      expect(r.isError).toBe(true);
+    }
+    expect(api.instanceRequest).not.toHaveBeenCalled();
+  });
+
+  it("invites, changes role and removes with confirm", async () => {
+    const member = { member: { name: null, email: "a@b.co", role: "admin" }, email_sent: true };
+    vi.mocked(api.instanceRequest).mockResolvedValue(member);
+    const client = await tools();
+    let r = await call(client, "invite_member", {
+      instance_id: "i",
+      email: "a@b.co",
+      role: "admin",
+      confirm: true,
+    });
+    expect(api.instanceRequest).toHaveBeenLastCalledWith("t", "POST", "i", "members/invite", {
+      email: "a@b.co",
+      role: "admin",
+      confirm: true,
+    });
+    expect(r.text).toContain("a@b.co: admin");
+    expect(r.text).toContain("Grovs emailed them the invite.");
+    r = await call(client, "update_member_role", {
+      instance_id: "i",
+      email: "a@b.co",
+      role: "admin",
+      confirm: true,
+    });
+    expect(api.instanceRequest).toHaveBeenLastCalledWith("t", "PATCH", "i", "members", {
+      email: "a@b.co",
+      role: "admin",
+      confirm: true,
+    });
+    expect(r.text).toContain("Role updated");
+    vi.mocked(api.instanceRequest).mockResolvedValue({ message: "User deleted" });
+    r = await call(client, "remove_member", { instance_id: "i", email: "a@b.co", confirm: true });
+    expect(api.instanceRequest).toHaveBeenLastCalledWith("t", "DELETE", "i", "members", {
+      email: "a@b.co",
+      confirm: true,
+    });
+    expect(r.text).toContain("Member removed");
+  });
+
+  it("re-inviting a pending member still succeeds, warning last, no stale role sentence", async () => {
+    vi.mocked(api.instanceRequest).mockResolvedValue({
+      member: { name: null, email: "a@b.co", role: "member", pending: true },
+      email_sent: true,
+      _warning: "Your Grovs usage has exceeded the free tier limit.",
+    });
+    const r = await call(await tools(), "invite_member", {
+      instance_id: "i",
+      email: "a@b.co",
+      role: "member",
+      confirm: true,
+    });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("a@b.co: member (pending)");
+    expect(r.text).toContain("Grovs emailed them the invite.");
+    expect(r.text).not.toContain("the role was updated to what you asked for");
+    expect(r.text).not.toContain("Re-inviting someone still pending");
+    expect(r.text.indexOf("exceeded the free tier")).toBeGreaterThan(
+      r.text.indexOf("Grovs emailed them the invite."),
+    );
+  });
+
+  it("invite_member says no email was sent when email_sent is false", async () => {
+    vi.mocked(api.instanceRequest).mockResolvedValue({
+      member: { name: null, email: "a@b.co", role: "member", pending: true },
+      email_sent: false,
+    });
+    const r = await call(await tools(), "invite_member", {
+      instance_id: "i",
+      email: "a@b.co",
+      role: "member",
+      confirm: true,
+    });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain(
+      "No email was sent (email isn't set up on this server, or delivery failed).",
+    );
+  });
+
+  it("surfaces invite_email_unavailable as a clear refusal", async () => {
+    vi.mocked(api.instanceRequest).mockRejectedValue(
+      new api.ApiError(
+        422,
+        "Email isn't set up on this server; invite from the dashboard to get a link",
+        "invite_email_unavailable",
+      ),
+    );
+    const r = await call(await tools(), "invite_member", {
+      instance_id: "i",
+      email: "a@b.co",
+      role: "member",
+      confirm: true,
+    });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("invite from the dashboard to get a link");
+  });
+
+  it("handlers refuse a missing confirm when called directly", async () => {
+    await expect(p.handleRemoveMember("t", { instance_id: "i", email: "a@b.co" })).rejects.toThrow(
+      /confirm/,
+    );
+    expect(api.instanceRequest).not.toHaveBeenCalled();
   });
 });

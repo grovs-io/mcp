@@ -13,13 +13,28 @@ import {
 } from "./run.js";
 import { projectId, pathSegment } from "./schemas.js";
 import { formatPush, formatInApp, formatJourney, formatEngagementSettings } from "./messaging.js";
-import type { Obj } from "./utils.js";
+import { humanizeBytes, type Obj } from "./utils.js";
 
 const heavy = { timeoutMs: HEAVY_TIMEOUT_MS };
 const enc = encodeURIComponent;
 const ENTERPRISE = " Enterprise Edition only.";
 const obj = z.record(z.string(), z.unknown());
 // Plain string keeps the schema small; the backend validates the time.
+const httpsUrl = z.url({ protocol: /^https$/ }).max(2048);
+const identifier = z
+  .string()
+  .min(1)
+  .max(255)
+  .describe("test only: the user's own test identity in their app (SDK identifier)");
+const testResult = (data: unknown, note = "") => {
+  const n = Number((data as Obj | null)?.devices ?? 0);
+  return withWarning(
+    data,
+    `# Test sent\n\nSent to ${n} device(s). Test sends are not counted in campaign stats.${note}`,
+  );
+};
+const TEST_RULE =
+  " test: send the current content to the devices of one identifier (needs identifier and confirm: true); it is not counted in stats. Use only the user's own test identity: ask them for it.";
 const isoTime = z.string().describe("ISO 8601 time, e.g. 2026-10-01T09:00:00Z");
 
 // Push conversion and journey goals: no filters.
@@ -85,7 +100,13 @@ export const pushFields = {
   title: z.string().min(1).max(255).optional().describe("Required to create"),
   body: z.string().min(1).max(1000).optional().describe("Required to create"),
   segment_id: pathSegment.optional().describe("Audience segment (required to create)"),
-  image_url: z.url().max(2048).nullable().optional(),
+  image_url: z
+    .union([httpsUrl, z.literal("")])
+    .nullable()
+    .optional()
+    .describe(
+      'https image (PNG, JPEG or GIF, ≤1 MB). Grovs downloads and hosts it; null or "" removes the image (drafts only)',
+    ),
   sound: z.string().max(64).nullable().optional(),
   data: obj.optional().describe("Key-value payload for the app (under 2 KB)"),
   link_id: z.int().positive().nullable().optional().describe("Deep link to open (numeric link ID)"),
@@ -121,7 +142,20 @@ export async function handleSavePush(
   if (a.segment_id) body.audience = { type: "segment", segment_id: a.segment_id };
   if (!a.campaign_id && !(body.name && body.title && body.body && body.audience))
     throw new Error("A new push campaign needs name, title, body and segment_id.");
-  const data = await save(token, a.project_id, "push_campaigns", a.campaign_id, body);
+  // "" removes like null; the backend's own image_url column only takes a real URL or null.
+  const removeImage = a.image_url === null || a.image_url === "";
+  if (removeImage) body.image_url = null;
+  let data = await save(token, a.project_id, "push_campaigns", a.campaign_id, body);
+  // null clears the link column only; the hosted file needs its own DELETE.
+  if (a.campaign_id && removeImage)
+    data = await projectRequest(
+      token,
+      "DELETE",
+      a.project_id,
+      `push_campaigns/${enc(a.campaign_id)}/image`,
+      {},
+      heavy,
+    );
   return success(
     format(
       data,
@@ -130,14 +164,19 @@ export async function handleSavePush(
   );
 }
 
-const PUSH_ACTIONS = { send: "send", send_winner: "send_winner", cancel: "cancel" } as const;
-const PUSH_CONFIRM = ["send", "send_winner", "cancel"];
+const PUSH_ACTIONS = {
+  send: "send",
+  send_winner: "send_winner",
+  cancel: "cancel",
+  test: "test",
+} as const;
+const PUSH_CONFIRM = ["send", "send_winner", "cancel", "test"];
 
 export const pushActionSchema = z
   .object({
     project_id: projectId,
     campaign_id: pathSegment,
-    action: z.enum(["send", "send_winner", "cancel"]),
+    action: z.enum(["send", "send_winner", "cancel", "test"]),
     scheduled_at: isoTime
       .optional()
       .describe("send only: schedule (within 30 days) instead of now"),
@@ -147,7 +186,8 @@ export const pushActionSchema = z
       .describe("send only: deliver at scheduled_at in each person's time zone"),
     timezone: z.string().optional().describe("send only: IANA zone for scheduled_at (default UTC)"),
     variant: z.enum(["a", "b", "c"]).optional().describe("send_winner only"),
-    confirm: z.literal(true).optional().describe("Required for send, send_winner and cancel"),
+    identifier: identifier.optional(),
+    confirm: z.literal(true).optional().describe("Required for every action"),
   })
   .superRefine(needsConfirm(PUSH_CONFIRM));
 
@@ -168,6 +208,10 @@ export async function handlePushAction(
     if (!a.variant) throw new Error("send_winner needs variant.");
     body = { confirm: true, variant: a.variant };
   }
+  if (a.action === "test") {
+    if (!a.identifier) throw new Error("test needs identifier.");
+    body = { confirm: true, identifier: a.identifier };
+  }
   const data = await projectRequest(
     token,
     "POST",
@@ -176,6 +220,7 @@ export async function handlePushAction(
     body,
     heavy,
   );
+  if (a.action === "test") return success(testResult(data));
   return success(format(data, formatPush));
 }
 
@@ -274,19 +319,21 @@ const IN_APP_PATHS = {
   end: "end",
   duplicate: "duplicate",
   update_audience: "update_audience",
+  test: "test",
 } as const;
-const IN_APP_CONFIRM = ["launch", "resume", "end", "update_audience"];
+const IN_APP_CONFIRM = ["launch", "resume", "end", "update_audience", "test"];
 
 export const inAppActionSchema = z
   .object({
     project_id: projectId,
     campaign_id: pathSegment,
-    action: z.enum(["launch", "pause", "resume", "end", "duplicate", "update_audience"]),
+    action: z.enum(["launch", "pause", "resume", "end", "duplicate", "update_audience", "test"]),
     variant: z.enum(["a", "b", "c"]).optional().describe("duplicate only: copy just this variant"),
+    identifier: identifier.optional(),
     confirm: z
       .literal(true)
       .optional()
-      .describe("Required for launch, resume, end and update_audience"),
+      .describe("Required for launch, resume, end, update_audience and test"),
   })
   .superRefine(needsConfirm(IN_APP_CONFIRM));
 
@@ -297,6 +344,10 @@ export async function handleInAppAction(
   assertConfirm(IN_APP_CONFIRM, a);
   const body: Obj = IN_APP_CONFIRM.includes(a.action) ? { confirm: true } : {};
   if (a.action === "duplicate" && a.variant) body.variant = a.variant;
+  if (a.action === "test") {
+    if (!a.identifier) throw new Error("test needs identifier.");
+    body.identifier = a.identifier;
+  }
   const data = await projectRequest(
     token,
     "POST",
@@ -305,6 +356,8 @@ export async function handleInAppAction(
     body,
     heavy,
   );
+  if (a.action === "test")
+    return success(testResult(data, " It shows at the device's next sync, within 30 minutes."));
   if (a.action === "update_audience")
     return success(
       withWarning(
@@ -312,6 +365,64 @@ export async function handleInAppAction(
         "# Audience update started\n\nThe message's audience is being refreshed from its segment.",
       ),
     );
+  return success(format(data, formatInApp));
+}
+
+export const inAppImageSchema = z.object({
+  project_id: projectId,
+  campaign_id: pathSegment,
+  target: z
+    .enum(["portrait", "landscape", "media"])
+    .describe(
+      "portrait/landscape: the template's image slot. media: host an image for HTML messages and get its URL",
+    ),
+  image_url: httpsUrl
+    .nullable()
+    .describe(
+      "https PNG, JPEG or GIF, ≤1 MB; Grovs downloads and hosts it. null removes a slot image",
+    ),
+  lock_version: z.int().optional().describe("media only: from get_in_app_message"),
+  confirm: z
+    .literal(true)
+    .optional()
+    .describe("Required for a slot image when the message is past draft, after the user approves"),
+});
+
+export async function handleSetInAppImage(
+  token: string,
+  a: z.infer<typeof inAppImageSchema>,
+): Promise<ToolResult> {
+  const base = `in_app_campaigns/${enc(a.campaign_id)}`;
+  const c = a.confirm === true ? { confirm: true } : {};
+  if (a.target === "media") {
+    if (!a.image_url) throw new Error("media needs image_url.");
+    const data = await projectRequest(
+      token,
+      "POST",
+      a.project_id,
+      `${base}/media`,
+      { image_url: a.image_url, lock_version: a.lock_version },
+      heavy,
+    );
+    return success(
+      format(data, (o) => {
+        const m = (o.media as Obj | undefined) ?? {};
+        const bytes = Number(m.bytes ?? 0);
+        return `# Image hosted\n\nURL: ${String(m.url ?? "-")}\nType: ${String(m.type ?? "-")}\nSize: ${humanizeBytes(bytes)}\nlock_version: ${String(o.lock_version ?? "-")}\n\nUse this URL in the message HTML.`;
+      }),
+    );
+  }
+  const path = `${base}/images/${a.target}`;
+  const data = a.image_url
+    ? await projectRequest(
+        token,
+        "POST",
+        a.project_id,
+        path,
+        { image_url: a.image_url, ...c },
+        heavy,
+      )
+    : await projectRequest(token, "DELETE", a.project_id, path, c, heavy);
   return success(format(data, formatInApp));
 }
 
@@ -445,7 +556,8 @@ export function registerMessagingWriteTools(server: McpServer, opts: ServerOptio
       title: "Save Push Campaign",
       annotations: { destructiveHint: false },
       description:
-        "Create a draft push campaign (name, title, body, segment_id) or edit a draft with campaign_id (only passed fields change). Saving never sends." +
+        "Create a draft push campaign (name, title, body, segment_id) or edit a draft with campaign_id (only passed fields change). Saving never sends. " +
+        "image_url is downloaded and attached (https only, PNG/JPEG/GIF up to 1 MB), not linked; null removes the image." +
         ENTERPRISE,
       inputSchema: { project_id: projectId, campaign_id: pathSegment.optional(), ...pushFields },
     },
@@ -457,7 +569,8 @@ export function registerMessagingWriteTools(server: McpServer, opts: ServerOptio
     {
       title: "Send or Cancel Push",
       description:
-        "send: send a draft now, or schedule it with scheduled_at. send_winner: send the winning A/B variant to the people still waiting. cancel: stop a draft, scheduled or sending campaign. All three need confirm: true." +
+        "send: send a draft now, or schedule it with scheduled_at. send_winner: send the winning A/B variant to the people still waiting. cancel: stop a draft, scheduled or sending campaign. Every action needs confirm: true." +
+        TEST_RULE +
         SEND_RULE +
         ENTERPRISE,
       inputSchema: pushActionSchema,
@@ -484,13 +597,28 @@ export function registerMessagingWriteTools(server: McpServer, opts: ServerOptio
     {
       title: "In-App Message Lifecycle",
       description:
-        "launch a draft, pause, resume, end, duplicate (optionally one variant), or update_audience (refresh a live message's audience after its segment changed). launch, resume, end and update_audience need confirm: true." +
+        "launch a draft, pause, resume, end, duplicate (optionally one variant), or update_audience (refresh a live message's audience after its segment changed). launch, resume, end, update_audience and test need confirm: true." +
+        TEST_RULE +
         SEND_RULE +
         ENTERPRISE,
       inputSchema: inAppActionSchema,
       annotations: { destructiveHint: true },
     },
     (args, extra) => runWithAuth(extra, (token) => handleInAppAction(token, args)),
+  );
+
+  write(
+    "set_in_app_image",
+    {
+      title: "Set In-App Image",
+      description:
+        "Set or remove an in-app message's portrait or landscape image from an https URL, or host an image (target media) and get a URL to use in an HTML message. " +
+        "Grovs downloads the file (PNG, JPEG or GIF, up to 1 MB). Changing a slot image on a message past draft changes what people see: show the user, ask them to approve, then call with confirm: true." +
+        ENTERPRISE,
+      inputSchema: inAppImageSchema,
+      annotations: { destructiveHint: true },
+    },
+    (args, extra) => runWithAuth(extra, (token) => handleSetInAppImage(token, args)),
   );
 
   write(

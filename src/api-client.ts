@@ -27,7 +27,7 @@ export class ApiError extends Error {
 }
 
 const WRITE_SCOPE_REQUIRED =
-  "This connection is read-only. In your AI tool, disconnect Grovs and reconnect, then tick Allow changes on the consent screen.";
+  "This connection is read-only. To get write access, revoke the app under Account → Connected Apps, then reconnect and tick Allow changes.";
 
 const CONFIRMATION_REQUIRED =
   "This action needs the user's approval. Show the user what will happen, ask them to approve, then call again with confirm: true.";

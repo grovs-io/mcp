@@ -41,7 +41,12 @@ export const bannerFields = {
     .optional(),
   url_include: urlPaths.optional().describe("Only on these website paths (start with /)"),
   url_exclude: urlPaths.optional().describe("Never on these website paths"),
-  remove_icon: z.boolean().optional().describe("Remove the uploaded icon (update only)"),
+  icon_url: z
+    .url({ protocol: /^https$/ })
+    .max(2048)
+    .optional()
+    .describe("https icon (PNG, JPEG or WebP, ≤1 MB); Grovs downloads and hosts it"),
+  remove_icon: z.boolean().optional().describe("Remove the icon (update only)"),
   confirm: z
     .literal(true)
     .optional()
@@ -185,7 +190,7 @@ export function registerBannerTools(server: McpServer, opts: ServerOptions): voi
       title: "Save Smart Banner",
       description:
         "Create a smart banner (name and title required) or update one with banner_id (only the fields you pass change). " +
-        "Icons are uploaded in the Grovs dashboard. Setting status live, or editing any field (including pausing) of a banner " +
+        "icon_url sets the icon from an https image. Setting status live, or editing any field (including pausing) of a banner " +
         "that is already live, changes what website visitors see: show the user the change, ask them to approve, then call with confirm: true.",
       inputSchema: z
         .object({

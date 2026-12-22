@@ -394,3 +394,168 @@ describe("saves", () => {
     await expect(w.handleUpdateEngagement("t", { project_id: "p" })).rejects.toThrow("Nothing");
   });
 });
+
+describe("test sends and images", () => {
+  it.each([
+    ["push_campaign_action", "push_campaigns/c/test"],
+    ["in_app_message_action", "in_app_campaigns/c/test"],
+  ])("%s test needs confirm and identifier, then reports devices", async (name, path) => {
+    const client = await tools();
+    let r = await call(client, name, {
+      project_id: "p",
+      campaign_id: "c",
+      action: "test",
+      identifier: "me",
+    });
+    expect(r.text).toContain("needs confirm: true");
+    r = await call(client, name, {
+      project_id: "p",
+      campaign_id: "c",
+      action: "test",
+      confirm: true,
+    });
+    expect(r.text).toContain("needs identifier");
+    expect(api.projectRequest).not.toHaveBeenCalled();
+    vi.mocked(api.projectRequest).mockResolvedValue({ devices: 2 });
+    r = await call(client, name, {
+      project_id: "p",
+      campaign_id: "c",
+      action: "test",
+      identifier: "me",
+      confirm: true,
+    });
+    expect(api.projectRequest).toHaveBeenCalledWith(
+      "t",
+      "POST",
+      "p",
+      path,
+      { confirm: true, identifier: "me" },
+      heavy,
+    );
+    expect(r.text).toContain("Sent to 2 device(s)");
+    expect(r.text).toContain("not counted");
+  });
+
+  it("push image_url must be https; null also deletes the attached image", async () => {
+    const client = await tools();
+    const bad = await call(client, "save_push_campaign", {
+      project_id: "p",
+      campaign_id: "c",
+      image_url: "http://x.co/a.png",
+    });
+    expect(bad.isError).toBe(true);
+    expect(api.projectRequest).not.toHaveBeenCalled();
+    vi.mocked(api.projectRequest).mockResolvedValue({ push_campaign: { id: "c" } });
+    await call(client, "save_push_campaign", {
+      project_id: "p",
+      campaign_id: "c",
+      image_url: null,
+    });
+    expect(api.projectRequest).toHaveBeenCalledWith(
+      "t",
+      "PATCH",
+      "p",
+      "push_campaigns/c",
+      { image_url: null },
+      heavy,
+    );
+    expect(api.projectRequest).toHaveBeenLastCalledWith(
+      "t",
+      "DELETE",
+      "p",
+      "push_campaigns/c/image",
+      {},
+      heavy,
+    );
+  });
+
+  it('push image_url: "" removes the image like null', async () => {
+    const client = await tools();
+    vi.mocked(api.projectRequest).mockResolvedValue({ push_campaign: { id: "c" } });
+    await call(client, "save_push_campaign", {
+      project_id: "p",
+      campaign_id: "c",
+      image_url: "",
+    });
+    expect(api.projectRequest).toHaveBeenCalledWith(
+      "t",
+      "PATCH",
+      "p",
+      "push_campaigns/c",
+      { image_url: null },
+      heavy,
+    );
+    expect(api.projectRequest).toHaveBeenLastCalledWith(
+      "t",
+      "DELETE",
+      "p",
+      "push_campaigns/c/image",
+      {},
+      heavy,
+    );
+  });
+
+  it("set_in_app_image routes slots and media", async () => {
+    const client = await tools();
+    vi.mocked(api.projectRequest).mockResolvedValue({ in_app_campaign: { id: "c" } });
+    await call(client, "set_in_app_image", {
+      project_id: "p",
+      campaign_id: "c",
+      target: "portrait",
+      image_url: "https://x.co/a.png",
+      confirm: true,
+    });
+    expect(api.projectRequest).toHaveBeenLastCalledWith(
+      "t",
+      "POST",
+      "p",
+      "in_app_campaigns/c/images/portrait",
+      { image_url: "https://x.co/a.png", confirm: true },
+      heavy,
+    );
+    await call(client, "set_in_app_image", {
+      project_id: "p",
+      campaign_id: "c",
+      target: "landscape",
+      image_url: null,
+    });
+    expect(api.projectRequest).toHaveBeenLastCalledWith(
+      "t",
+      "DELETE",
+      "p",
+      "in_app_campaigns/c/images/landscape",
+      {},
+      heavy,
+    );
+    vi.mocked(api.projectRequest).mockResolvedValue({
+      media: { id: 1, url: "https://cdn/x.png", type: "image/png", bytes: 15360 },
+      lock_version: 4,
+    });
+    const r = await call(client, "set_in_app_image", {
+      project_id: "p",
+      campaign_id: "c",
+      target: "media",
+      image_url: "https://x.co/a.png",
+      lock_version: 3,
+    });
+    expect(api.projectRequest).toHaveBeenLastCalledWith(
+      "t",
+      "POST",
+      "p",
+      "in_app_campaigns/c/media",
+      { image_url: "https://x.co/a.png", lock_version: 3 },
+      heavy,
+    );
+    expect(r.text).toContain("https://cdn/x.png");
+    expect(r.text).toContain("image/png");
+    expect(r.text).toContain("15 KB");
+    expect(r.text).toContain("lock_version: 4");
+    const none = await call(client, "set_in_app_image", {
+      project_id: "p",
+      campaign_id: "c",
+      target: "media",
+      image_url: null,
+    });
+    expect(none.text).toContain("needs image_url");
+  });
+});

@@ -18,6 +18,19 @@ export function extractPath(input: string): string {
   }
 }
 
+/** Humanize a byte count, e.g. 1536 → "1.5 KB". */
+export function humanizeBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let n = bytes / 1024;
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${n.toFixed(n < 10 ? 1 : 0)} ${units[i]}`;
+}
+
 /** Convert a name into a URL-safe slug. Returns "link" for empty/unparseable input. */
 export function slugify(name: string): string {
   const slug = name

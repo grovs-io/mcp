@@ -70,9 +70,9 @@ Configure iOS/Android SDK settings, Universal Links, App Links, and redirect beh
 
 ## MCP Tools
 
-81 tools: 50 reads and 31 changes. Every connection can use the reads. The change tools only appear when the user ticks **Allow changes** on the consent screen; a read-only connection never sees them. To change access, disconnect Grovs in your AI tool and reconnect.
+85 tools: 50 reads and 35 changes. Every connection can use the reads. The change tools only appear when the user ticks **Allow changes** on the consent screen; a read-only connection never sees them. To change access, first revoke the app in the Grovs dashboard under **Account → Connected Apps**, then reconnect. Disconnecting only in your AI tool leaves the old access working for up to 90 days.
 
-These also need `confirm: true`: push send, send_winner and cancel; in-app and journey launch, resume and end; in-app update_audience; edits to an in-app message or journey that is not a draft; setting a smart banner live, or editing (including pausing) one that is already live; turning in-app messages off; archiving a segment (`update_segment` with `archived: true`), a link (`archive_link`) or a campaign (`archive_campaign`); and every delete except a project. Deleting a project takes two calls: the first returns a preview and a one-time `confirm_code` (10 minutes), and the second sends that code after the user approves. The tool descriptions tell the AI to show the user what will happen and ask first. `confirm` is a guardrail for the AI, not a security boundary: the write scope and the user's role decide what a token can do.
+These also need `confirm: true`: push send, send_winner, cancel and test; in-app and journey launch, resume and end; in-app update_audience and test; in-app slot images on a message past draft; inviting, re-roling and removing team members; edits to an in-app message or journey that is not a draft; setting a smart banner live, or editing (including pausing) one that is already live; turning in-app messages off; archiving a segment (`update_segment` with `archived: true`), a link (`archive_link`) or a campaign (`archive_campaign`); and every delete except a project. Deleting a project takes two calls: the first returns a preview and a one-time `confirm_code` (10 minutes), and the second sends that code after the user approves. The tool descriptions tell the AI to show the user what will happen and ask first. `confirm` is a guardrail for the AI, not a security boundary: the write scope and the user's role decide what a token can do.
 
 ### Reads
 
@@ -94,14 +94,15 @@ These also need `confirm: true`: push send, send_winner and cancel; in-app and j
 | Area | Tools |
 |------|-------|
 | Projects | `create_project`, `update_project`, `set_setup_step` |
+| Team (admins) | `invite_member`, `update_member_role`, `remove_member` |
 | Links and campaigns | `create_link`, `update_link`, `archive_link`, `create_campaign`, `update_campaign`, `archive_campaign` |
 | Settings | `configure_redirects`, `configure_sdk`, `update_project_settings`, `add_custom_domain`, `verify_custom_domain`, `save_smart_banner`, `smart_banner_action` |
 | Analytics | `set_north_star`, `save_funnel`, `create_dashboard`, `update_dashboard`, `save_dashboard_widget` |
 | Segments | `create_segment`, `update_segment` |
-| Messaging | `save_push_campaign`, `push_campaign_action` (send, send winner, cancel), `save_in_app_message`, `in_app_message_action` (launch, pause, resume, end, duplicate, update audience), `save_journey`, `journey_action` (launch, pause, resume, end, duplicate), `update_engagement_settings` |
+| Messaging | `save_push_campaign`, `push_campaign_action` (send, send winner, cancel, test), `save_in_app_message`, `set_in_app_image`, `in_app_message_action` (launch, pause, resume, end, duplicate, update audience, test), `save_journey`, `journey_action` (launch, pause, resume, end, duplicate), `update_engagement_settings` |
 | Deletes | `delete_item`: funnel, dashboard, widget, segment, smart banner, in-app message, journey, custom domain, platform app config, project |
 
-Secrets (push certificates, API keys), billing, member invites, per-person data and file uploads stay in the Grovs dashboard.
+Secrets (push certificates, API keys), billing, per-person data and file uploads stay in the Grovs dashboard. Images can be set from an https URL instead: Grovs downloads the file (push and in-app: PNG, JPEG or GIF; banner icons: PNG, JPEG or WebP; up to 1 MB).
 
 ### Enterprise features
 
@@ -113,7 +114,7 @@ Fields that identify people (emails, user IDs and similar) cannot be grouped, li
 
 ### Limits
 
-The backend allows 120 requests a minute per connection (user + app, not per access token — a token refresh doesn't reset it), and 30 a minute for heavy reports. Changes are capped at 30 a minute, and destructive actions at 10 a minute (push send and send_winner, launches, resumes and deletes). Segment queries can take up to a minute. When the limit is hit, the tool says how many seconds to wait.
+The backend allows 120 requests a minute per connection (user + app, not per access token — a token refresh doesn't reset it), and 30 a minute for heavy reports. Changes are capped at 30 a minute, and destructive actions at 10 a minute (push send and send_winner, test sends, team changes, launches, resumes and deletes). Segment queries can take up to a minute. When the limit is hit, the tool says how many seconds to wait.
 
 ## Links
 

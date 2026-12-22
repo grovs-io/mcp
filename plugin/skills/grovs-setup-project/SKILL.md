@@ -57,7 +57,8 @@ If the quota is exceeded and there's no subscription, deep links stop working. T
 
 ## Team and checklist
 
-- `list_members` (instance_id) lists the team: name, email and role. Invites happen in the dashboard.
+- `list_members` (instance_id) lists the team: name, email and role.
+- Admins can `invite_member` (email, role `admin` or `member`), `update_member_role` and `remove_member`. Show the user the email and role, ask them to approve, then call with `confirm: true`. Grovs emails the invite; there is no invite link to share. Nobody can change their own role or remove themselves.
 - `get_setup_progress` (instance_id) shows the setup checklist. `set_setup_step` marks a step done or not done.
 - `update_project` renames the instance or turns revenue collection on or off (admins only).
 - Deleting a whole project is two calls to `delete_item` with type `project`, instance_id, and id set to the same instance_id. The first returns a preview (name, members, links) and a `confirm_code` and deletes nothing. Show the preview and ask the user. Only after they approve, call again with that `confirm_code`.

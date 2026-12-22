@@ -379,7 +379,7 @@ describe("error handling", () => {
     expect(err.status).toBe(403);
     expect(err.code).toBe("write_scope_required");
     expect(err.message).toBe(
-      "This connection is read-only. In your AI tool, disconnect Grovs and reconnect, then tick Allow changes on the consent screen.",
+      "This connection is read-only. To get write access, revoke the app under Account → Connected Apps, then reconnect and tick Allow changes.",
     );
   });
 

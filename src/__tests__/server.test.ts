@@ -142,6 +142,9 @@ const WRITE_TOOLS = [
   "verify_custom_domain",
   "update_project",
   "set_setup_step",
+  "invite_member",
+  "update_member_role",
+  "remove_member",
   // E5
   "update_segment",
   "save_smart_banner",
@@ -149,6 +152,7 @@ const WRITE_TOOLS = [
   "save_push_campaign",
   "push_campaign_action",
   "save_in_app_message",
+  "set_in_app_image",
   "in_app_message_action",
   "save_journey",
   "journey_action",
@@ -180,9 +184,9 @@ async function listTools(opts?: { write: boolean }) {
   return tools;
 }
 
-it("registers exactly the expected tools (81: 50 reads, 31 writes)", async () => {
+it("registers exactly the expected tools (85: 50 reads, 35 writes)", async () => {
   expect(READ_TOOLS).toHaveLength(50);
-  expect(WRITE_TOOLS).toHaveLength(31);
+  expect(WRITE_TOOLS).toHaveLength(35);
   expect((await toolNames()).sort()).toEqual([...READ_TOOLS, ...WRITE_TOOLS].sort());
 });
 

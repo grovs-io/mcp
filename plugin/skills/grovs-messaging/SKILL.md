@@ -24,17 +24,19 @@ Report ranges use `from` and `to` (YYYY-MM-DD) and can be up to 92 days. Without
 
 ## Making changes (needs "Allow changes")
 
-Change tools only show up when the user ticked "Allow changes" when connecting Grovs. If they're missing, or a call says the connection is read-only, tell the user to disconnect Grovs in their AI tool, reconnect and tick "Allow changes".
+Change tools only show up when the user ticked "Allow changes" when connecting Grovs. If they're missing, or a call says the connection is read-only, tell the user to get write access: revoke the app under Account → Connected Apps, then reconnect and tick "Allow changes".
 
 1. **Draft.** `save_push_campaign`, `save_in_app_message` or `save_journey`. Without an ID they create a draft. With an ID they change only the fields you pass. Saving never sends anything.
-2. **Size the audience.** Push: `estimate_push_audience` with `segment_id` or `campaign_id`. In-app and journeys: `estimate_segment` with the target `segment_id` for a live count (the size on `get_segment` can be stale).
-3. **Ask the user.** Show the name, the audience count, the content and the schedule. Ask them to approve.
-4. **Run it** with `confirm: true`:
+2. **Add images** (optional). `save_push_campaign` takes `image_url`. `set_in_app_image` sets a `portrait` or `landscape` slot, or with `media` hosts an image and returns a URL for HTML messages. URLs must be https; Grovs downloads the file (PNG, JPEG or GIF, up to 1 MB). `image_url: null` removes the image.
+3. **Test it** (optional). Ask the user for their own test identity in their app, then call `push_campaign_action` or `in_app_message_action` with `action: "test"`, `identifier` and `confirm: true`. It goes only to that person's devices and isn't counted in stats. In-app tests show at the next sync, within 30 minutes.
+4. **Size the audience.** Push: `estimate_push_audience` with `segment_id` or `campaign_id`. In-app and journeys: `estimate_segment` with the target `segment_id` for a live count (the size on `get_segment` can be stale).
+5. **Ask the user.** Show the name, the audience count, the content and the schedule. Ask them to approve.
+6. **Run it** with `confirm: true`:
    - `push_campaign_action`: `send` (now, or at `scheduled_at`), `send_winner` (with `variant`), `cancel`.
    - `in_app_message_action`: `launch`, `pause`, `resume`, `end`, `duplicate`, `update_audience`.
    - `journey_action`: `launch`, `pause`, `resume`, `end`, `duplicate`.
 
-`confirm: true` is required for send, send_winner, cancel, launch, resume, end and update_audience, for edits to a message or journey that is not a draft, and for `update_engagement_settings` with `enabled: false`. Pause and duplicate don't need it. Delete drafts with `delete_item` (type `in_app_message` or `journey`, `confirm: true`).
+`confirm: true` is required for send, send_winner, cancel, test, launch, resume, end and update_audience, for slot images and edits to a message or journey that is not a draft, and for `update_engagement_settings` with `enabled: false`. Pause and duplicate don't need it. Delete drafts with `delete_item` (type `in_app_message` or `journey`, `confirm: true`).
 
 Push audiences are always a saved segment. Lists of people can't be targeted through MCP.
 

@@ -13,7 +13,7 @@ import {
   type ToolResult,
 } from "./run.js";
 import { val, date, yesNo, expectArray, table } from "./format-helpers.js";
-import { projectId, instanceId } from "./schemas.js";
+import { projectId, instanceId, confirm } from "./schemas.js";
 import type { Obj } from "./utils.js";
 
 const heavy = { timeoutMs: HEAVY_TIMEOUT_MS };
@@ -127,7 +127,7 @@ export function formatMembers(data: Obj): string {
   lines.push(
     ...table(
       ["Name", "Email", "Role"],
-      rows.map((m) => [m.name, m.email, m.role]),
+      rows.map((m) => [m.name, m.email, m.pending ? `${val(m.role)} (pending)` : m.role]),
     ),
   );
   return lines.join("\n");
@@ -375,6 +375,66 @@ export async function handleSetSetupStep(
   );
 }
 
+// ── Team ──
+
+const memberRole = z.enum(["admin", "member"]);
+const memberEmail = z.email().max(255);
+
+type MemberArgs = { instance_id: string; email: string; role?: "admin" | "member"; confirm?: true };
+
+// Builds the whole message first, then calls format() once, so a backend _warning lands at the bottom.
+function memberLine(title: string, data: unknown, note?: string): string {
+  return format(data, (o) => {
+    const m = (o.member as Obj | undefined) ?? {};
+    const role = m.pending ? `${val(m.role)} (pending)` : val(m.role);
+    const head = `# ${title}\n\n${val(m.email)}${m.name ? ` (${val(m.name)})` : ""}: ${role}`;
+    return note ? `${head}\n\n${note}` : head;
+  });
+}
+
+function assertMemberConfirm(a: MemberArgs, what: string) {
+  if (a.confirm !== true)
+    throw new Error(`${what} needs confirm: true after the user approves it.`);
+}
+
+export async function handleInviteMember(token: string, a: MemberArgs): Promise<ToolResult> {
+  assertMemberConfirm(a, "Inviting a member");
+  const data = await instanceRequest(token, "POST", a.instance_id, "members/invite", {
+    email: a.email,
+    role: a.role,
+    confirm: true,
+  });
+  const sent = (data as Obj | null)?.email_sent === true;
+  const emailLine = sent
+    ? "Grovs emailed them the invite."
+    : "No email was sent (email isn't set up on this server, or delivery failed).";
+  return success(memberLine("Invite sent", data, emailLine));
+}
+
+export async function handleUpdateMemberRole(token: string, a: MemberArgs): Promise<ToolResult> {
+  assertMemberConfirm(a, "Changing a role");
+  const data = await instanceRequest(token, "PATCH", a.instance_id, "members", {
+    email: a.email,
+    role: a.role,
+    confirm: true,
+  });
+  return success(memberLine("Role updated", data));
+}
+
+export async function handleRemoveMember(token: string, a: MemberArgs): Promise<ToolResult> {
+  assertMemberConfirm(a, "Removing a member");
+  const data = await instanceRequest(token, "DELETE", a.instance_id, "members", {
+    email: a.email,
+    confirm: true,
+  });
+  return success(withWarning(data, `# Member removed\n\n${a.email} no longer has access.`));
+}
+
+const TEAM_RULE =
+  " Admins only. Before calling, show the user the email and role and ask them to approve. Then call with confirm: true.";
+const TEAM_RULE_REMOVE =
+  " Admins only. Before calling, show the user the email and ask them to approve. Then call with confirm: true.";
+
 // ── Registration ──
 
 export function registerProjectTools(server: McpServer, opts: ServerOptions): void {
@@ -515,5 +575,42 @@ export function registerProjectTools(server: McpServer, opts: ServerOptions): vo
       },
     },
     (args, extra) => runWithAuth(extra, (token) => handleSetSetupStep(token, args)),
+  );
+
+  write(
+    "invite_member",
+    {
+      title: "Invite Team Member",
+      description:
+        "Invite someone to an instance as admin or member. Grovs emails them; no invite link is returned. Re-inviting a pending invitee re-sends the email and applies the role you give. " +
+        "Self-hosted without email set up: refused with invite_email_unavailable — invite from the dashboard instead, which can show a link." +
+        TEAM_RULE,
+      inputSchema: { instance_id: instanceId, email: memberEmail, role: memberRole, confirm },
+    },
+    (args, extra) => runWithAuth(extra, (token) => handleInviteMember(token, args)),
+  );
+
+  write(
+    "update_member_role",
+    {
+      title: "Change Member Role",
+      description:
+        "Make a team member an admin or a member (see list_members). You can't change your own role." +
+        TEAM_RULE,
+      inputSchema: { instance_id: instanceId, email: memberEmail, role: memberRole, confirm },
+    },
+    (args, extra) => runWithAuth(extra, (token) => handleUpdateMemberRole(token, args)),
+  );
+
+  write(
+    "remove_member",
+    {
+      title: "Remove Team Member",
+      description:
+        "Remove someone from an instance; they lose access to both projects. You can't remove yourself." +
+        TEAM_RULE_REMOVE,
+      inputSchema: { instance_id: instanceId, email: memberEmail, confirm },
+    },
+    (args, extra) => runWithAuth(extra, (token) => handleRemoveMember(token, args)),
   );
 }

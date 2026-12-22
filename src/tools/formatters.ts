@@ -27,7 +27,7 @@ export function formatStatus(data: Obj): string {
   lines.push(`User: ${val(user.name)} (${val(user.email)})`);
   if (data.access === "read") {
     lines.push(
-      `Access: read-only. To make changes, disconnect Grovs in your AI tool, reconnect and tick Allow changes.`,
+      `Access: read-only. To make changes, revoke the app under Account → Connected Apps, then reconnect and tick Allow changes.`,
     );
   } else if (data.access === "write") {
     lines.push(`Access: can make changes`);

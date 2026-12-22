@@ -84,6 +84,31 @@ describe("smart banners", () => {
     await expect(b.handleSaveBanner("t", { project_id: "p", name: "x" })).rejects.toThrow("title");
   });
 
+  it("sends icon_url inside smart_banner and refuses http", async () => {
+    vi.mocked(api.projectRequest).mockResolvedValue({ smart_banner: banner });
+    const client = await connect((s) => b.registerBannerTools(s, { write: true }));
+    const bad = await call(client, "save_smart_banner", {
+      project_id: "p",
+      banner_id: 12,
+      icon_url: "http://x.co/i.png",
+    });
+    expect(bad.isError).toBe(true);
+    expect(api.projectRequest).not.toHaveBeenCalled();
+    await call(client, "save_smart_banner", {
+      project_id: "p",
+      banner_id: 12,
+      icon_url: "https://x.co/i.png",
+    });
+    expect(api.projectRequest).toHaveBeenCalledWith(
+      "t",
+      "PATCH",
+      "p",
+      "smart_banners/12",
+      { smart_banner: { icon_url: "https://x.co/i.png" } },
+      heavy,
+    );
+  });
+
   it("needs confirm to set a banner live and sends it at the top level", async () => {
     vi.mocked(api.projectRequest).mockResolvedValue({ smart_banner: banner });
     await expect(
