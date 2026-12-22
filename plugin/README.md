@@ -46,9 +46,12 @@ Build and size an audience, save it, and describe it by country or platform. Ent
 **Try:** "How many people bought in the last 30 days on iOS?"
 
 ### grovs-messaging
-Report on push campaigns, in-app messages, surveys, journeys and A/B tests. Enterprise only, read-only.
+Report on and run push campaigns, in-app messages, surveys, journeys and A/B tests. Enterprise only. Sends and launches need Allow changes and the user's approval.
 
 **Try:** "Which variant won in my onboarding push test?"
+
+### grovs-funnels
+Define and read the north star and funnels, plus screen and path reports. Enterprise only.
 
 ### grovs-manage-links
 Search, view, update, and archive your existing links.
@@ -67,101 +70,42 @@ Configure iOS/Android SDK settings, Universal Links, App Links, and redirect beh
 
 ## MCP Tools
 
-The plugin connects to the Grovs MCP server, which provides these tools:
+81 tools: 50 reads and 31 changes. Every connection can use the reads. The change tools only appear when the user ticks **Allow changes** on the consent screen; a read-only connection never sees them. To change access, disconnect Grovs in your AI tool and reconnect.
 
-### Account
+These also need `confirm: true`: push send, send_winner and cancel; in-app and journey launch, resume and end; in-app update_audience; edits to an in-app message or journey that is not a draft; setting a smart banner live, or editing (including pausing) one that is already live; turning in-app messages off; archiving a segment (`update_segment` with `archived: true`), a link (`archive_link`) or a campaign (`archive_campaign`); and every delete except a project. Deleting a project takes two calls: the first returns a preview and a one-time `confirm_code` (10 minutes), and the second sends that code after the user approves. The tool descriptions tell the AI to show the user what will happen and ask first. `confirm` is a guardrail for the AI, not a security boundary: the write scope and the user's role decide what a token can do.
 
-| Tool | Description |
-|------|-------------|
-| `get_status` | Account info, projects and domains, and which features each instance has |
-| `get_usage` | Usage and subscription status for an instance |
-| `create_project` | Create a new instance with production and test projects |
+### Reads
 
-### Links
+| Area | Tools |
+|------|-------|
+| Account | `get_status`, `get_usage`, `list_members`, `get_setup_progress` |
+| Links and campaigns | `get_link` (with last open), `search_links`, `list_campaigns`, `get_campaign_analytics` |
+| Link analytics | `get_analytics_overview`, `get_link_analytics`, `get_top_links` |
+| Analytics | `query_metric`, `get_key_metrics` (optional series), `get_retention`, `get_user_trends`, `get_version_distribution`, `get_sources_breakdown`, `get_event_volume`, `get_revenue` |
+| North star and funnels (Enterprise) | `get_north_star`, `list_north_star_candidates`, `get_north_star_report`, `list_funnels`, `get_funnel_report`, `get_screens_report`, `get_paths_report` |
+| Events | `search_events`, `list_event_fields`, `list_event_field_values` |
+| Dashboards | `list_dashboards` |
+| Segments (Enterprise) | `list_segments`, `get_segment`, `get_segment_fields`, `estimate_segment`, `get_segment_breakdown` |
+| Messaging (Enterprise) | `list_push_campaigns`, `get_push_campaign`, `estimate_push_audience`, `list_in_app_messages`, `get_in_app_message`, `get_in_app_report`, `list_in_app_comments`, `list_journeys`, `get_journey`, `get_journey_report`, `get_experiment_results`, `get_engagement_settings` |
+| Settings | `get_project_settings`, `list_smart_banners`, `list_event_destinations` (Enterprise) |
 
-| Tool | Description |
-|------|-------------|
-| `create_link` | Create a deep link with metadata, tags and custom data |
-| `get_link` | Get the details of a link by path |
-| `update_link` | Change a link's metadata, tags or redirects |
-| `archive_link` | Deactivate a link (cannot be undone) |
-| `search_links` | Search and list links with pagination and filters |
+### Changes (needs Allow changes)
 
-### Campaigns
+| Area | Tools |
+|------|-------|
+| Projects | `create_project`, `update_project`, `set_setup_step` |
+| Links and campaigns | `create_link`, `update_link`, `archive_link`, `create_campaign`, `update_campaign`, `archive_campaign` |
+| Settings | `configure_redirects`, `configure_sdk`, `update_project_settings`, `add_custom_domain`, `verify_custom_domain`, `save_smart_banner`, `smart_banner_action` |
+| Analytics | `set_north_star`, `save_funnel`, `create_dashboard`, `update_dashboard`, `save_dashboard_widget` |
+| Segments | `create_segment`, `update_segment` |
+| Messaging | `save_push_campaign`, `push_campaign_action` (send, send winner, cancel), `save_in_app_message`, `in_app_message_action` (launch, pause, resume, end, duplicate, update audience), `save_journey`, `journey_action` (launch, pause, resume, end, duplicate), `update_engagement_settings` |
+| Deletes | `delete_item`: funnel, dashboard, widget, segment, smart banner, in-app message, journey, custom domain, platform app config, project |
 
-| Tool | Description |
-|------|-------------|
-| `create_campaign` | Create a campaign to group related links |
-| `list_campaigns` | List campaigns with their totals |
-| `archive_campaign` | Archive a campaign and deactivate its links |
-
-### Link analytics
-
-| Tool | Description |
-|------|-------------|
-| `get_analytics_overview` | Project totals (views, installs, opens, revenue) against the previous period |
-| `get_link_analytics` | Daily numbers for one link |
-| `get_top_links` | Top links ranked by installs |
-
-### Analytics
-
-Platform values are `ios`, `android` and `web` (desktop counts as web).
-
-| Tool | Description |
-|------|-------------|
-| `query_metric` | Count one metric, with optional grouping, time series, filters and comparison to the previous period |
-| `get_key_metrics` | Headline numbers: views, opens, installs, users, revenue |
-| `get_retention` | Day 1, day 7 and day 30 retention |
-
-### Events
-
-| Tool | Description |
-|------|-------------|
-| `search_events` | List raw events, newest first, with filters and text search |
-| `list_event_fields` | List the fields and custom properties seen in a date range |
-| `list_event_field_values` | List the values a field takes, to build exact filters |
-
-### Dashboards
-
-| Tool | Description |
-|------|-------------|
-| `list_dashboards` | List custom dashboards and their widgets |
-| `create_dashboard` | Create a dashboard with up to 20 metric widgets |
-
-### Segments (Enterprise)
-
-| Tool | Description |
-|------|-------------|
-| `list_segments` | List saved segments with their latest size |
-| `get_segment_fields` | Show the condition types and limits for building a segment |
-| `estimate_segment` | Count the people matching a draft or saved segment |
-| `create_segment` | Save a segment |
-| `get_segment_breakdown` | Split a saved segment by country, platform and more |
-
-### Messaging (Enterprise, read-only)
-
-| Tool | Description |
-|------|-------------|
-| `list_push_campaigns` | List push campaigns with delivery and open counts |
-| `get_push_campaign` | Show one push campaign and its delivery report |
-| `list_in_app_messages` | List in-app messages (banners, modals, surveys) |
-| `get_in_app_message` | Show one in-app message: content, triggers, targeting and schedule |
-| `get_in_app_report` | Views, clicks, dismissals and survey answers for one in-app message |
-| `list_in_app_comments` | Read the free-text comments left on a survey |
-| `list_journeys` | List journeys with how many people entered and are active |
-| `get_journey_report` | Step counts, goals and A/B path results for a journey |
-| `get_experiment_results` | A/B test results for a push campaign or in-app message |
-
-### Configuration
-
-| Tool | Description |
-|------|-------------|
-| `configure_redirects` | Set per-platform redirect behavior (App Store, Play Store, web) |
-| `configure_sdk` | Configure iOS and Android SDK settings (bundle ID, team ID, etc.) |
+Secrets (push certificates, API keys), billing, member invites, per-person data and file uploads stay in the Grovs dashboard.
 
 ### Enterprise features
 
-Segments and messaging need Grovs Enterprise Edition. `get_status` lists the features each instance has. On a server without them, those tools answer with a clear message instead of failing.
+Segments, messaging, north star, funnels, revenue and event destinations need Grovs Enterprise Edition. `get_status` lists the features each instance has. On a server without them, those tools answer with a clear message instead of failing.
 
 ### Privacy
 
@@ -169,7 +113,7 @@ Fields that identify people (emails, user IDs and similar) cannot be grouped, li
 
 ### Limits
 
-The backend allows 120 requests a minute, and 30 a minute for heavy reports. Segment queries can take up to a minute. When the limit is hit, the tool says how many seconds to wait.
+The backend allows 120 requests a minute per connection (user + app, not per access token — a token refresh doesn't reset it), and 30 a minute for heavy reports. Changes are capped at 30 a minute, and destructive actions at 10 a minute (push send and send_winner, launches, resumes and deletes). Segment queries can take up to a minute. When the limit is hit, the tool says how many seconds to wait.
 
 ## Links
 

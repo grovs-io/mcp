@@ -4,7 +4,7 @@ const DEFAULT_BASE_URL = "https://mcp.grovs.io";
 const REQUEST_TIMEOUT_MS = 30_000;
 
 function baseUrl(): string {
-  return process.env.GROVS_API_URL || DEFAULT_BASE_URL;
+  return (process.env.GROVS_API_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
 }
 
 export const HEAVY_TIMEOUT_MS = 95_000;
@@ -19,23 +19,49 @@ export class ApiError extends Error {
     message: string,
     public code?: string,
     public retryAfter?: number,
+    public body?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "ApiError";
   }
 }
 
-function errorFrom(res: Response, data: Record<string, unknown>): ApiError {
+const WRITE_SCOPE_REQUIRED =
+  "This connection is read-only. In your AI tool, disconnect Grovs and reconnect, then tick Allow changes on the consent screen.";
+
+const CONFIRMATION_REQUIRED =
+  "This action needs the user's approval. Show the user what will happen, ask them to approve, then call again with confirm: true.";
+
+const QUOTA_EXCEEDED =
+  "Messaging is paused: this project is over its free MAU quota. Upgrade the plan in the Grovs dashboard to send again.";
+
+const NO_NORTH_STAR = "No north star is set — set one with set_north_star or in the dashboard.";
+
+function errorFrom(res: Response, body: unknown): ApiError {
+  const data = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const code = typeof data.error_code === "string" ? data.error_code : undefined;
   const header = res.headers?.get?.("Retry-After");
   const retryRaw = data.retry_after ?? header;
   const retryAfter = retryRaw === undefined || retryRaw === null ? undefined : Number(retryRaw);
+  // Funnel/paths reports answer the bare code "no_north_star" (no error_code), not a sentence.
+  if (data.error === "no_north_star") {
+    return new ApiError(res.status, NO_NORTH_STAR, "no_north_star");
+  }
   if (code === "rate_limited") {
     const wait =
       retryAfter !== undefined && !Number.isNaN(retryAfter)
         ? ` Try again in ${retryAfter} seconds.`
         : " Try again shortly.";
     return new ApiError(res.status, `Grovs rate limit reached.${wait}`, code, retryAfter);
+  }
+  if (code === "write_scope_required") {
+    return new ApiError(res.status, WRITE_SCOPE_REQUIRED, code);
+  }
+  if (code === "confirmation_required") {
+    return new ApiError(res.status, CONFIRMATION_REQUIRED, code, undefined, data);
+  }
+  if (code === "quota_exceeded") {
+    return new ApiError(res.status, QUOTA_EXCEEDED, code);
   }
   const msg = data.error || data.message || res.statusText;
   return new ApiError(res.status, String(msg), code, retryAfter);
@@ -69,6 +95,8 @@ async function request(
     throw new ApiError(0, `Network error: ${err instanceof Error ? err.message : String(err)}`);
   }
 
+  if (res.status === 204) return {};
+
   let data: unknown;
   try {
     data = await res.json();
@@ -80,39 +108,104 @@ async function request(
     throw new ApiError(res.status, "Invalid JSON response from server");
   }
 
-  if (!res.ok) throw errorFrom(res, data as Record<string, unknown>);
+  if (!res.ok) throw errorFrom(res, data);
   return data;
 }
 
 const UNAVAILABLE =
   "This feature is not available on this Grovs server (it may need the Enterprise Edition). Check the features list in get_status.";
 
-export async function projectPost(
+// Project subpaths that exist only on Enterprise Edition servers.
+const EE_PREFIXES = [
+  "segments",
+  "push_campaigns",
+  "in_app_campaigns",
+  "in_app_settings",
+  "journeys",
+  "purchases",
+  "event_destinations",
+  "north_star",
+  "funnels",
+  "analytics/north-star",
+  "analytics/screens",
+  "analytics/paths",
+];
+
+function isEeSubpath(subpath: string): boolean {
+  return EE_PREFIXES.some((p) => subpath === p || subpath.startsWith(`${p}/`));
+}
+
+function assertSegments(id: string, subpath: string): void {
+  const bad = (s: string) => s === "" || s === "." || s === "..";
+  if (bad(id) || (subpath !== "" && subpath.split("/").some(bad)))
+    throw new ApiError(0, "Invalid ID in request path");
+}
+
+function unavailable(err: unknown): unknown {
+  // A missing EE route answers {"error":"Not Found"} as JSON, or an empty/HTML 404 without Accept.
+  if (
+    err instanceof ApiError &&
+    err.status === 404 &&
+    (err.message === "Not Found" || err.message.startsWith("Grovs server error (HTTP 404"))
+  ) {
+    return new ApiError(404, UNAVAILABLE, err.code);
+  }
+  return err;
+}
+
+export type Method = "POST" | "PUT" | "PATCH" | "DELETE";
+
+/** Any verb on /mcp/projects/:id/<subpath>; writes use the dashboard's verbs. */
+export async function projectRequest(
   token: string,
+  method: Method,
   projectId: string,
   subpath: string,
   body: object = {},
   opts?: RequestOptions,
 ): Promise<unknown> {
+  assertSegments(projectId, subpath);
   try {
     return await request(
-      "POST",
+      method,
       `/api/v1/mcp/projects/${encodeURIComponent(projectId)}/${subpath}`,
       token,
       body,
       opts,
     );
   } catch (err) {
-    // A missing EE route answers {"error":"Not Found"} as JSON, or an empty/HTML 404 without Accept.
-    if (
-      err instanceof ApiError &&
-      err.status === 404 &&
-      (err.message === "Not Found" || err.message.startsWith("Grovs server error (HTTP 404"))
-    ) {
-      throw new ApiError(404, UNAVAILABLE, err.code);
-    }
-    throw err;
+    throw isEeSubpath(subpath) ? unavailable(err) : err;
   }
+}
+
+export function projectPost(
+  token: string,
+  projectId: string,
+  subpath: string,
+  body: object = {},
+  opts?: RequestOptions,
+): Promise<unknown> {
+  return projectRequest(token, "POST", projectId, subpath, body, opts);
+}
+
+/** Any verb on /mcp/instances/:id[/<subpath>]; :id is the instance hashid from get_status. */
+export async function instanceRequest(
+  token: string,
+  method: Method,
+  instanceId: string,
+  subpath: string,
+  body: object = {},
+  opts?: RequestOptions,
+): Promise<unknown> {
+  assertSegments(instanceId, subpath);
+  const tail = subpath ? `/${subpath}` : "";
+  return request(
+    method,
+    `/api/v1/mcp/instances/${encodeURIComponent(instanceId)}${tail}`,
+    token,
+    body,
+    opts,
+  );
 }
 
 // --- Status ---
@@ -170,6 +263,7 @@ export async function createLink(
 }
 
 export async function getLink(token: string, projectId: string, path: string): Promise<unknown> {
+  assertSegments(path, "");
   return request(
     "GET",
     `/api/v1/mcp/links/by-path/${encodeURIComponent(path)}?project_id=${encodeURIComponent(projectId)}`,
@@ -219,6 +313,7 @@ export async function archiveLink(
     "DELETE",
     `/api/v1/mcp/links/${encodeURIComponent(linkId)}?project_id=${encodeURIComponent(projectId)}`,
     token,
+    { confirm: true },
   );
 }
 
@@ -389,5 +484,6 @@ export async function archiveCampaign(
     "DELETE",
     `/api/v1/mcp/campaigns/${encodeURIComponent(campaignId)}?project_id=${encodeURIComponent(projectId)}`,
     token,
+    { confirm: true },
   );
 }

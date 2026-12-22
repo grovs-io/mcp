@@ -11,8 +11,8 @@ A grouping of links — nothing more. No config, no settings. You create it, att
 
 ## Hard limitations
 
-- **No rename.** Name is permanent.
-- **No unarchive.** `archive_campaign` deactivates all links permanently. **Always confirm with the user.**
+- **Rename** with `update_campaign` (needs Allow changes).
+- **No unarchive.** `archive_campaign` deactivates all links permanently. **Ask the user to approve, then call with `confirm: true`.**
 - **No "get single campaign."** Use `list_campaigns` with `term: "name"` to find one.
 - **No delete without archive.** Archive is the only way to remove.
 

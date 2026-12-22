@@ -20,24 +20,33 @@ import {
   handleArchiveCampaign,
 } from "./tools/handlers.js";
 import { extractPath } from "./tools/utils.js";
-import { runWithAuth } from "./tools/run.js";
+import { runWithAuth, registerRead, registerWrite, type ServerOptions } from "./tools/run.js";
 import { buildSdkPlatforms, buildRedirectRequests } from "./tools/configuration.js";
-import { projectId, startDate, endDate, platform } from "./tools/schemas.js";
+import { projectId, instanceId, startDate, endDate, platform, confirm } from "./tools/schemas.js";
 import { LINK_SORT_FIELDS, toSearchLinksParams, pathFromName } from "./tools/links.js";
 import { registerInsightTools } from "./tools/insights.js";
 import { registerEventTools } from "./tools/events.js";
 import { registerDashboardTools } from "./tools/dashboards.js";
 import { registerSegmentTools } from "./tools/segments.js";
 import { registerMessagingTools } from "./tools/messaging.js";
+import { registerReportTools } from "./tools/reports.js";
+import { registerOverviewTools } from "./tools/overview.js";
+import { registerProjectTools } from "./tools/project.js";
+import { registerBannerTools } from "./tools/banners.js";
+import { registerMessagingWriteTools } from "./tools/messaging-writes.js";
+import { registerDeleteTool } from "./tools/delete.js";
 
 export { extractToken, formatError, runWithAuth } from "./tools/run.js";
-export type { ToolExtra, ToolResult } from "./tools/run.js";
+export type { ToolExtra, ToolResult, ServerOptions } from "./tools/run.js";
 
-export function createServer(): McpServer {
+// Default write: the backend's 403 is the real guard.
+export function createServer(opts: ServerOptions = { write: true }): McpServer {
   const server = new McpServer({
     name: "grovs-mcp",
     version: "1.1.0",
   });
+  const registerWriteTool = registerWrite(server, opts);
+  const registerReadTool = registerRead(server);
 
   const redirectsSchema = z
     .record(
@@ -67,7 +76,7 @@ export function createServer(): McpServer {
 
   // --- Status ---
 
-  server.registerTool(
+  registerReadTool(
     "get_status",
     {
       title: "Get Account & Projects",
@@ -79,14 +88,14 @@ export function createServer(): McpServer {
 
   // --- Usage ---
 
-  server.registerTool(
+  registerReadTool(
     "get_usage",
     {
       title: "Get Instance Usage",
       description:
         "Check usage metrics and subscription status for an instance. Returns current MAU count, MAU limit, and whether the quota is exceeded. Call get_status first to find instance IDs.",
       inputSchema: {
-        instance_id: z.string().describe("Instance ID from get_status"),
+        instance_id: instanceId,
       },
     },
     ({ instance_id }, extra) => runWithAuth(extra, (token) => handleGetUsage(token, instance_id)),
@@ -94,10 +103,11 @@ export function createServer(): McpServer {
 
   // --- Projects ---
 
-  server.registerTool(
+  registerWriteTool(
     "create_project",
     {
       title: "Create Project",
+      annotations: { destructiveHint: false },
       description:
         "Create a new Grovs project. This provisions a production and test environment with their own domains for deep links.",
       inputSchema: {
@@ -109,10 +119,11 @@ export function createServer(): McpServer {
 
   // --- Links ---
 
-  server.registerTool(
+  registerWriteTool(
     "create_link",
     {
       title: "Create Deep Link",
+      annotations: { destructiveHint: false },
       description:
         "Create a deep link in a project. Only 'name' is required — the URL path is auto-generated from the name. Optionally set title/subtitle for link previews, tags for organization, and a data payload that gets passed to the app on open.",
       inputSchema: {
@@ -153,7 +164,7 @@ export function createServer(): McpServer {
       ),
   );
 
-  server.registerTool(
+  registerReadTool(
     "get_link",
     {
       title: "Get Link Details",
@@ -172,7 +183,7 @@ export function createServer(): McpServer {
       runWithAuth(extra, (token) => handleGetLink(token, project_id, extractPath(path))),
   );
 
-  server.registerTool(
+  registerWriteTool(
     "update_link",
     {
       title: "Update Deep Link",
@@ -203,22 +214,25 @@ export function createServer(): McpServer {
       runWithAuth(extra, (token) => handleUpdateLink(token, project_id, link_id, rest)),
   );
 
-  server.registerTool(
+  registerWriteTool(
     "archive_link",
     {
       title: "Archive Deep Link",
       description:
-        "Archive (deactivate) a deep link. The link will stop redirecting users. This action cannot be undone. Always confirm with the user before calling.",
+        "Archive (deactivate) a deep link. The link will stop redirecting users. This action cannot be undone. " +
+        "Before calling, tell the user which link will be archived and ask them to approve. Then call with confirm: true.",
+      annotations: { destructiveHint: true },
       inputSchema: {
         project_id: projectId,
         link_id: z.int().positive().describe("Numeric link ID from search_links or get_link"),
+        confirm,
       },
     },
     ({ project_id, link_id }, extra) =>
       runWithAuth(extra, (token) => handleArchiveLink(token, project_id, link_id)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "search_links",
     {
       title: "Search & List Links",
@@ -249,7 +263,7 @@ export function createServer(): McpServer {
 
   // --- Analytics ---
 
-  server.registerTool(
+  registerReadTool(
     "get_analytics_overview",
     {
       title: "Project Analytics",
@@ -268,7 +282,7 @@ export function createServer(): McpServer {
       ),
   );
 
-  server.registerTool(
+  registerReadTool(
     "get_link_analytics",
     {
       title: "Link Analytics",
@@ -295,7 +309,7 @@ export function createServer(): McpServer {
       ),
   );
 
-  server.registerTool(
+  registerReadTool(
     "get_top_links",
     {
       title: "Top Performing Links",
@@ -322,7 +336,7 @@ export function createServer(): McpServer {
 
   // --- Configuration ---
 
-  server.registerTool(
+  registerWriteTool(
     "configure_redirects",
     {
       title: "Configure Redirects",
@@ -399,7 +413,7 @@ export function createServer(): McpServer {
       ),
   );
 
-  server.registerTool(
+  registerWriteTool(
     "configure_sdk",
     {
       title: "Configure Platform SDK",
@@ -407,7 +421,7 @@ export function createServer(): McpServer {
         "Set up the iOS, Android and desktop apps of an instance so deep links open the right app. Only the fields you pass change. " +
         "Setting any field of a platform also enables it unless you pass <platform>_enabled: false. Web apps and push certificates are set in the Grovs dashboard.",
       inputSchema: {
-        instance_id: z.string().describe("Instance ID from get_status"),
+        instance_id: instanceId,
         ios_enabled: z.boolean().optional().describe("Turn the iOS app on or off"),
         ios_bundle_id: z.string().optional().describe("iOS bundle identifier (e.g. com.myapp.ios)"),
         ios_team_id: z.string().optional().describe("Apple Developer Team ID (the app ID prefix)"),
@@ -445,10 +459,11 @@ export function createServer(): McpServer {
 
   // --- Campaigns ---
 
-  server.registerTool(
+  registerWriteTool(
     "create_campaign",
     {
       title: "Create Campaign",
+      annotations: { destructiveHint: false },
       description:
         "Create a campaign to group related deep links. After creating, use create_link with campaign_id to add links to this campaign.",
       inputSchema: {
@@ -461,7 +476,7 @@ export function createServer(): McpServer {
   );
 
   // Backed by the /campaigns/search endpoint (api.searchCampaigns) under the hood.
-  server.registerTool(
+  registerReadTool(
     "list_campaigns",
     {
       title: "List Campaigns",
@@ -516,15 +531,18 @@ export function createServer(): McpServer {
       ),
   );
 
-  server.registerTool(
+  registerWriteTool(
     "archive_campaign",
     {
       title: "Archive Campaign",
       description:
-        "Archive a campaign and deactivate all its links. This action cannot be undone. Always confirm with the user before calling.",
+        "Archive a campaign and deactivate all its links. This action cannot be undone. " +
+        "Before calling, tell the user which campaign (and how many links) will be archived and ask them to approve. Then call with confirm: true.",
+      annotations: { destructiveHint: true },
       inputSchema: {
         project_id: projectId,
         campaign_id: z.int().positive().describe("Campaign ID from list_campaigns"),
+        confirm,
       },
     },
     ({ project_id, campaign_id }, extra) =>
@@ -533,9 +551,15 @@ export function createServer(): McpServer {
 
   registerInsightTools(server);
   registerEventTools(server);
-  registerDashboardTools(server);
-  registerSegmentTools(server);
+  registerDashboardTools(server, opts);
+  registerSegmentTools(server, opts);
   registerMessagingTools(server);
+  registerReportTools(server, opts);
+  registerOverviewTools(server, opts);
+  registerProjectTools(server, opts);
+  registerBannerTools(server, opts);
+  registerMessagingWriteTools(server, opts);
+  registerDeleteTool(server, opts);
 
   return server;
 }

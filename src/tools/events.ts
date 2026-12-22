@@ -1,8 +1,8 @@
 import { z } from "zod/v4";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { projectPost, HEAVY_TIMEOUT_MS } from "../api-client.js";
-import { runWithAuth, success, format, type ToolResult } from "./run.js";
-import { val, num, expectArray, table } from "./format-helpers.js";
+import { runWithAuth, success, format, type ToolResult, registerRead } from "./run.js";
+import { val, num, expectArray, table, untrusted } from "./format-helpers.js";
 import { projectId, startDate, endDate, filters, QUERY_BUILTINS } from "./schemas.js";
 import { assertNotIdentity, isIdentityField } from "./identity.js";
 import type { RangeArgs } from "./insights.js";
@@ -82,11 +82,14 @@ export function formatFieldValues(data: Obj, field: string): string {
   const lines = [`# Values of ${field}`, ""];
   const values = (expectArray(data, "values", lines) ?? []) as unknown[];
   if (!values.length) return [...lines, "No values found."].join("\n");
-  for (const v of values) {
-    lines.push(
-      `- ${typeof v === "object" && v !== null ? `${val((v as Obj).name)} (${val((v as Obj).id)})` : val(v)}`,
-    );
-  }
+  lines.push(
+    ...untrusted(
+      values.map(
+        (v) =>
+          `- ${typeof v === "object" && v !== null ? `${val((v as Obj).name)} (${val((v as Obj).id)})` : val(v)}`,
+      ),
+    ),
+  );
   return [...lines, ...nextPage(data.next_cursor)].join("\n");
 }
 
@@ -133,7 +136,8 @@ export async function handleEventFieldValues(
 }
 
 export function registerEventTools(server: McpServer): void {
-  server.registerTool(
+  const registerReadTool = registerRead(server);
+  registerReadTool(
     "search_events",
     {
       title: "Search Raw Events",
@@ -162,7 +166,7 @@ export function registerEventTools(server: McpServer): void {
     (args, extra) => runWithAuth(extra, (token) => handleSearchEvents(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "list_event_fields",
     {
       title: "List Event Fields",
@@ -173,7 +177,7 @@ export function registerEventTools(server: McpServer): void {
     (args, extra) => runWithAuth(extra, (token) => handleEventFields(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "list_event_field_values",
     {
       title: "List Field Values",

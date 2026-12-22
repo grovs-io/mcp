@@ -10,17 +10,17 @@ description: Configure iOS and Android platform settings — bundle IDs, Team ID
 | Tool | ID type | Purpose |
 |------|---------|---------|
 | `configure_sdk` | **instance_id** (string) | Platform identity: bundle IDs, team IDs, package names, fingerprints |
-| `configure_redirects` | **project_id** (string) | Where users land: App Store URL, Play Store URL, fallback website |
+| `configure_redirects` | **project_id** (string) | Where users without the app land: store toggles, fallback URLs, preview pages |
 
 **These are different strings. Both come from `get_status`. Passing the wrong one is the #1 mistake.**
 
 ## Always show current state first
 
-Call `get_status` and show the user what's currently configured before making changes. Prevents accidental overwrites.
+Call `get_project_settings` (project_id, plus instance_id for the apps section) and show the user what's currently configured before making changes. Prevents accidental overwrites.
 
 ## Redirect fields take full URLs
 
-Pass `"https://apps.apple.com/app/id123456"` — not symbolic names like `"app_store"`. The schema validates with `z.url()`.
+`ios_fallback_url`, `android_fallback_url` and `desktop_fallback_url` take full URLs like `"https://example.com/get-app"`. To send people to the stores, set `ios_open_app_store` / `android_open_app_store` to true instead of passing a store URL.
 
 ## Platform requirements
 
@@ -42,9 +42,11 @@ Desktop is set with `desktop_fallback_url` (where desktop visitors go), plus opt
 
 Web apps and push notification certificates are not set by these tools. Configure them in the Grovs dashboard.
 
-## Both tools are partial updates
+## Partial updates, with one catch
 
-Only send fields the user wants to change. Omitted fields stay unchanged.
+`configure_sdk`: only send fields the user wants to change. Omitted fields stay unchanged.
+
+`configure_redirects`: platforms you leave out stay unchanged, but within a platform you set, any field you omit is cleared. Read the current settings first and resend that platform's other fields.
 
 ## Example
 
@@ -59,6 +61,13 @@ configure_sdk(
 ```
 
 Don't resend the iOS fields — they stay as-is.
+
+## More settings (need "Allow changes")
+
+- `update_project_settings`: default social preview title, subtitle, image URL, and the Google tracking ID.
+- `add_custom_domain`: returns DNS records a person must add at their DNS provider. On Grovs Cloud the domain activates on its own once DNS is in place (check with `get_project_settings`, section custom_domains). On self-hosted servers call `verify_custom_domain` after.
+- `save_smart_banner` and `smart_banner_action`: website banners that invite visitors to the app. List them with `list_smart_banners`. Setting a banner's status to live, or editing (including pausing) one that is already live, needs `confirm: true` after the user approves.
+- Removing a platform's app config, a custom domain or a smart banner goes through `delete_item` with `confirm: true`, only after the user approves.
 
 ## If something fails
 

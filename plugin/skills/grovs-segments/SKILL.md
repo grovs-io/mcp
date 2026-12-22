@@ -13,7 +13,13 @@ description: Build and size an audience on Grovs. Draft a segment definition, es
 4. **Save it.** Confirm the name with the user, then call `create_segment` with `name`, an optional `description` and the `definition`.
 5. **Describe it.** Call `get_segment_breakdown` with the `segment_id` and `by: "country"` or `by: "platform"`.
 
-To size a segment you already saved, call `estimate_segment` with `segment_id` (from `list_segments`).
+To size a segment you already saved, call `estimate_segment` with `segment_id` (from `list_segments`). To read one with its size history, call `get_segment`.
+
+## Changing a saved segment (needs "Allow changes")
+
+- `update_segment` changes the name, description or definition. Estimate the new definition first.
+- Live in-app messages keep their old audience until `in_app_message_action` with `action: "update_audience"` and `confirm: true`.
+- Archive with `update_segment` `archived: true` or `delete_item` (type `segment`). Both need `confirm: true` after the user approves.
 
 ## Definition shape
 
@@ -68,4 +74,5 @@ Call `get_segment_fields` first to confirm the exact field names and value forma
 - On "Too many segment queries are running; retry shortly.", wait a few seconds and try again.
 - Properties that identify people can't be used in a breakdown.
 - A purchase condition is not available when revenue collection is off for the project.
-- Saved segments are used for targeting in the dashboard. These tools can't send messages.
+- Saved segments target push, in-app messages and journeys (see the grovs-messaging skill).
+- Values shown as `[hidden]` identify people and are not shown through MCP.

@@ -1,9 +1,17 @@
 import { z } from "zod/v4";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { projectPost, HEAVY_TIMEOUT_MS, ApiError } from "../api-client.js";
-import { runWithAuth, success, format, type ToolResult } from "./run.js";
+import { projectPost, projectRequest, HEAVY_TIMEOUT_MS, ApiError } from "../api-client.js";
+import {
+  runWithAuth,
+  success,
+  format,
+  registerRead,
+  registerWrite,
+  type ServerOptions,
+  type ToolResult,
+} from "./run.js";
 import { val, num, pct, date, yesNo, expectKey, expectArray, table } from "./format-helpers.js";
-import { projectId, ENUMS } from "./schemas.js";
+import { projectId, pathSegment, ENUMS } from "./schemas.js";
 import { assertNotIdentity, isIdentityField } from "./identity.js";
 import type { Obj } from "./utils.js";
 
@@ -20,9 +28,13 @@ export const SEGMENT_GRAMMAR =
   "- purchase: optional product_id, purchase_type (subscription|one_time|rental), store_source, count, min_total_usd_cents, window up to 365 days, negate\n" +
   "Negative conditions (negate, is_not...) only work inside an 'and' group that also has a positive condition. Call get_segment_fields for live options and limits.";
 
+// Full grammar lives on estimate_segment only.
+const GRAMMAR_POINTER =
+  "Definition format: see the estimate_segment description (and get_segment_fields for live options).";
+
 const condition = z
   .record(z.string(), z.unknown())
-  .describe("One condition; see the definition format in the tool description");
+  .describe("One condition; see the definition format in the estimate_segment description");
 
 export const segmentDefinition = z.object({
   version: z.literal(1).default(1),
@@ -197,11 +209,75 @@ export async function handleSegmentBreakdown(
   return success(format(data, formatBreakdown));
 }
 
+export function formatSegment(data: Obj, history?: Obj): string {
+  const lines = ["# Segment", ""];
+  const s = expectKey(data, "segment", lines) ?? {};
+  lines.push(
+    `${val(s.name)} (ID ${val(s.id)})${s.archived ? " | archived" : ""}`,
+    `Description: ${val(s.description)}`,
+    `Size: ${sizeText(s.size as Obj | null)}`,
+    `Updated: ${date(s.updated_at)}`,
+    `Definition: ${JSON.stringify(s.definition)}`,
+  );
+  if (s.has_identifier_list)
+    lines.push("Also uses an uploaded identifier list (managed in the dashboard).");
+  const rows = ((history?.size_history as Obj[] | undefined) ?? []).slice(0, 30);
+  if (rows.length)
+    lines.push(
+      "",
+      `Size history: ${rows.map((r) => `${val(r.date)} ${num(r.persons)}${r.incomplete ? "*" : ""}`).join(", ")}`,
+    );
+  lines.push("", 'Values shown as "[hidden]" identify people and are not shown through MCP.');
+  return lines.join("\n");
+}
+
+export async function handleGetSegment(
+  token: string,
+  a: { project_id: string; segment_id: string },
+): Promise<ToolResult> {
+  const base = `segments/${encodeURIComponent(a.segment_id)}`;
+  const [data, history] = await Promise.all([
+    projectPost(token, a.project_id, base, {}, heavy),
+    projectPost(token, a.project_id, `${base}/size_history`, {}, heavy).catch(() => undefined),
+  ]);
+  return success(format(data, (o) => formatSegment(o, history as Obj | undefined)));
+}
+
+export interface UpdateSegmentArgs {
+  project_id: string;
+  segment_id: string;
+  name?: string;
+  description?: string | null;
+  definition?: SegmentDefinition;
+  archived?: boolean;
+  confirm?: true;
+}
+
+export async function handleUpdateSegment(
+  token: string,
+  a: UpdateSegmentArgs,
+): Promise<ToolResult> {
+  const { project_id, segment_id, ...body } = a;
+  if (body.archived && body.confirm !== true)
+    throw new Error("Archiving needs confirm: true after the user approves it.");
+  const data = await projectRequest(
+    token,
+    "PATCH",
+    project_id,
+    `segments/${encodeURIComponent(segment_id)}`,
+    body,
+    heavy,
+  );
+  return success(format(data, (o) => formatSegment(o).replace("# Segment", "# Segment updated")));
+}
+
 const ENTERPRISE =
   " Enterprise Edition only: check that segments is listed in get_status features.";
 
-export function registerSegmentTools(server: McpServer): void {
-  server.registerTool(
+export function registerSegmentTools(server: McpServer, opts: ServerOptions): void {
+  const registerWriteTool = registerWrite(server, opts);
+  const registerReadTool = registerRead(server);
+  registerReadTool(
     "list_segments",
     {
       title: "List Segments",
@@ -214,7 +290,7 @@ export function registerSegmentTools(server: McpServer): void {
     (args, extra) => runWithAuth(extra, (token) => handleListSegments(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "get_segment_fields",
     {
       title: "Segment Building Blocks",
@@ -226,7 +302,7 @@ export function registerSegmentTools(server: McpServer): void {
     (args, extra) => runWithAuth(extra, (token) => handleSegmentFields(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "estimate_segment",
     {
       title: "Estimate Segment Size",
@@ -237,19 +313,20 @@ export function registerSegmentTools(server: McpServer): void {
       inputSchema: {
         project_id: projectId,
         definition: segmentDefinition.optional().describe("Draft definition to count"),
-        segment_id: z.string().optional().describe("Saved segment to count (from list_segments)"),
+        segment_id: pathSegment.optional().describe("Saved segment to count (from list_segments)"),
       },
     },
     (args, extra) => runWithAuth(extra, (token) => handleEstimateSegment(token, args)),
   );
 
-  server.registerTool(
+  registerWriteTool(
     "create_segment",
     {
       title: "Create Segment",
+      annotations: { destructiveHint: false },
       description:
         "Save an audience segment. Estimate it first with estimate_segment. Saved segments can be targeted by push, in-app messages and journeys in the dashboard.\n" +
-        SEGMENT_GRAMMAR +
+        GRAMMAR_POINTER +
         ENTERPRISE,
       inputSchema: {
         project_id: projectId,
@@ -261,7 +338,54 @@ export function registerSegmentTools(server: McpServer): void {
     (args, extra) => runWithAuth(extra, (token) => handleCreateSegment(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
+    "get_segment",
+    {
+      title: "Segment Details",
+      description:
+        "Show one saved segment: definition, current size and size history." + ENTERPRISE,
+      inputSchema: {
+        project_id: projectId,
+        segment_id: pathSegment.describe("Segment ID from list_segments"),
+      },
+    },
+    (args, extra) => runWithAuth(extra, (token) => handleGetSegment(token, args)),
+  );
+
+  registerWriteTool(
+    "update_segment",
+    {
+      title: "Update Segment",
+      description:
+        "Change a saved segment's name, description or definition (estimate a new definition first). " +
+        "Live in-app messages on this segment keep their audience until in_app_message_action update_audience. " +
+        "archived: true archives it and needs confirm: true after the user approves; archived: false restores it.\n" +
+        GRAMMAR_POINTER +
+        ENTERPRISE,
+      inputSchema: z
+        .object({
+          project_id: projectId,
+          segment_id: pathSegment,
+          name: z.string().min(1).max(255).optional(),
+          description: z.string().nullable().optional(),
+          definition: segmentDefinition.optional(),
+          archived: z.boolean().optional(),
+          confirm: z.literal(true).optional().describe("Required with archived: true"),
+        })
+        .superRefine((a, ctx) => {
+          if (a.archived && a.confirm !== true)
+            ctx.addIssue({
+              code: "custom",
+              path: ["confirm"],
+              message: "archived: true needs confirm: true after the user approves it",
+            });
+        }),
+      annotations: { destructiveHint: true },
+    },
+    (args, extra) => runWithAuth(extra, (token) => handleUpdateSegment(token, args)),
+  );
+
+  registerReadTool(
     "get_segment_breakdown",
     {
       title: "Segment Breakdown",
@@ -270,7 +394,7 @@ export function registerSegmentTools(server: McpServer): void {
         ENTERPRISE,
       inputSchema: {
         project_id: projectId,
-        segment_id: z.string().describe("Segment ID from list_segments"),
+        segment_id: pathSegment.describe("Segment ID from list_segments"),
         by: z
           .string()
           .describe(`One of ${ENUMS.breakdown_dimensions.join(", ")}, or properties.<key>`),

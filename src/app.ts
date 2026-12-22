@@ -24,19 +24,19 @@ setInterval(() => {
 }, 300_000).unref();
 
 // --- Token validation cache ---
-// Maps plain Bearer token → expiresAt (ms). Tokens cached for TOKEN_CACHE_TTL_MS
+// Maps plain Bearer token → { exp (ms), write }. Tokens cached for TOKEN_CACHE_TTL_MS
 // after successful Rails validation, avoiding a /validate call on every MCP request.
 // Trade-off: a revoked token will still work for up to TOKEN_CACHE_TTL_MS after revocation.
 // 60s is an acceptable window for interactive token revocation.
 const TOKEN_CACHE_TTL_MS = 60_000;
 const TOKEN_VALIDATE_TIMEOUT_MS = 5_000;
 
-const tokenCache = new Map<string, number>();
+const tokenCache = new Map<string, { exp: number; write: boolean }>();
 
 // Clean up expired cache entries periodically
 setInterval(() => {
   const now = Date.now();
-  for (const [token, exp] of tokenCache) {
+  for (const [token, { exp }] of tokenCache) {
     if (exp <= now) tokenCache.delete(token);
   }
 }, 60_000).unref();
@@ -89,7 +89,7 @@ export function createApp(grovsApiUrl: string, publicUrl: string): Express {
     res.json({
       resource: publicUrl,
       authorization_servers: [grovsApiUrl],
-      scopes_supported: ["mcp:full"],
+      scopes_supported: ["mcp:read", "mcp:write"],
     });
   });
 
@@ -116,7 +116,7 @@ export function createApp(grovsApiUrl: string, publicUrl: string): Express {
    * header (with `error="invalid_token"`) directly to the client.
    */
   async function requireAuth(
-    req: Request & { auth?: AuthInfo },
+    req: Request & { auth?: AuthInfo; write?: boolean },
     res: express.Response,
     next: express.NextFunction,
   ) {
@@ -133,9 +133,10 @@ export function createApp(grovsApiUrl: string, publicUrl: string): Express {
     }
 
     // Check cache: tokens validated within TOKEN_CACHE_TTL_MS are trusted.
-    const cachedExp = tokenCache.get(token);
-    if (cachedExp && cachedExp > Date.now()) {
+    const cached = tokenCache.get(token);
+    if (cached && cached.exp > Date.now()) {
       req.auth = { token, clientId: "mcp-client", scopes: [] };
+      req.write = cached.write;
       next();
       return;
     }
@@ -159,8 +160,14 @@ export function createApp(grovsApiUrl: string, publicUrl: string): Express {
     }
 
     if (validateRes.ok) {
-      tokenCache.set(token, Date.now() + TOKEN_CACHE_TTL_MS);
+      // Anything but a JSON object fails closed to read-only.
+      const body = (await validateRes.json().catch(() => null)) as unknown;
+      const isObj = !!body && typeof body === "object" && !Array.isArray(body);
+      // Older backends send no write flag; their routes have no write scope either.
+      const write = isObj && (body as { write?: unknown }).write !== false;
+      tokenCache.set(token, { exp: Date.now() + TOKEN_CACHE_TTL_MS, write });
       req.auth = { token, clientId: "mcp-client", scopes: [] };
+      req.write = write;
       next();
       return;
     }
@@ -191,10 +198,10 @@ export function createApp(grovsApiUrl: string, publicUrl: string): Express {
 
   // --- MCP StreamableHTTP endpoint ---
   // A new McpServer is created per request (stateless). This re-registers all tools each
-  // time, but with 16 tools the cost is negligible. The alternative — a shared server
+  // time, but even with 80+ tools the cost is negligible. The alternative — a shared server
   // instance — would require session management and can't extract per-request auth cleanly.
-  app.post("/mcp", rateLimit, requireAuth, async (req, res) => {
-    const server = createServer();
+  app.post("/mcp", rateLimit, requireAuth, async (req: Request & { write?: boolean }, res) => {
+    const server = createServer({ write: req.write !== false });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined, // stateless
     });

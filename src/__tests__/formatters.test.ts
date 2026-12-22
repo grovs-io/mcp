@@ -112,6 +112,16 @@ describe("formatStatus", () => {
     expect(out).toContain("test1");
   });
 
+  it("shows read-only access with the reconnect hint", () => {
+    const out = formatStatus({ ...statusWithProjects, access: "read" });
+    expect(out).toContain("Access: read-only");
+    expect(out).toContain("tick Allow changes");
+    expect(formatStatus({ ...statusWithProjects, access: "write" })).toContain(
+      "Access: can make changes",
+    );
+    expect(formatStatus(statusWithProjects)).not.toContain("Access:");
+  });
+
   it("handles no instances", () => {
     const out = formatStatus(statusEmpty);
     expect(out).toContain("No projects found");
@@ -698,6 +708,8 @@ const fullStatus = {
         push_campaigns: false,
         in_app: false,
         journeys: false,
+        north_star: true,
+        funnels: true,
       },
     },
   ],
@@ -705,7 +717,9 @@ const fullStatus = {
 
 describe("formatStatus with setup and features", () => {
   it("lists enabled features", () => {
-    expect(formatStatus(fullStatus)).toContain("Features: analytics, segments");
+    expect(formatStatus(fullStatus)).toContain(
+      "Features: analytics, segments, north star, funnels",
+    );
   });
   it("lists configured apps", () => {
     expect(formatStatus(fullStatus)).toContain("Apps configured: iOS");

@@ -1,9 +1,28 @@
 import { z } from "zod/v4";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { projectPost, HEAVY_TIMEOUT_MS } from "../api-client.js";
-import { runWithAuth, success, format, type ToolResult } from "./run.js";
-import { val, num, pct, cents, date, expectKey, expectArray, table } from "./format-helpers.js";
-import { projectId, listLimit, after, reportFrom, reportTo, assertReportRange } from "./schemas.js";
+import { runWithAuth, success, format, type ToolResult, registerRead } from "./run.js";
+import {
+  val,
+  num,
+  pct,
+  cents,
+  date,
+  dateTime,
+  expectKey,
+  expectArray,
+  table,
+  untrusted,
+} from "./format-helpers.js";
+import {
+  projectId,
+  pathSegment,
+  listLimit,
+  after,
+  reportFrom,
+  reportTo,
+  assertReportRange,
+} from "./schemas.js";
 import type { Obj } from "./utils.js";
 
 const heavy = { timeoutMs: HEAVY_TIMEOUT_MS };
@@ -130,7 +149,7 @@ export function formatPush(data: Obj): string {
   );
   lines.push(`Title: ${val(c.title)}`, `Body: ${val(c.body)}`);
   lines.push(
-    `Scheduled: ${date(c.scheduled_at)} | Started: ${date(c.started_at)} | Finished: ${date(c.finished_at)}`,
+    `Scheduled: ${dateTime(c.scheduled_at)} | Started: ${date(c.started_at)} | Finished: ${date(c.finished_at)}`,
   );
   if (c.failure_reason) lines.push(`Failure: ${val(c.failure_reason)}`);
   lines.push(
@@ -178,7 +197,7 @@ export function formatInApp(data: Obj): string {
   const lines = ["# In-app message", ""];
   const c = expectKey(data, "in_app_campaign", lines) ?? {};
   lines.push(
-    `${val(c.name)} (ID ${val(c.id)}) | Status: ${val(c.status)} | Template: ${val(c.template)} | Priority: ${val(c.priority)}`,
+    `${val(c.name)} (ID ${val(c.id)}) | Status: ${val(c.status)} | Template: ${val(c.template)} | Priority: ${val(c.priority)} | lock_version ${val(c.lock_version)}`,
   );
   lines.push(`Runs: ${date(c.start_at)} to ${date(c.end_at)} | Launched: ${date(c.launched_at)}`);
   lines.push(`Audience: ${JSON.stringify(c.audience)}`);
@@ -251,9 +270,11 @@ export function formatComments(data: Obj): string {
   const rows = expectArray(data, "comments", lines) ?? [];
   if (!rows.length) return [...lines, "No comments in this range."].join("\n");
   lines.push(
-    ...table(
-      ["When", "Answer", "Platform", "Comment"],
-      rows.map((c) => [c.at, c.value, c.platform, c.comment]),
+    ...untrusted(
+      table(
+        ["When", "Answer", "Platform", "Comment"],
+        rows.map((c) => [c.at, c.value, c.platform, c.comment]),
+      ),
     ),
   );
   if (data.next_before)
@@ -316,7 +337,103 @@ export function formatJourneyReport(data: Obj): string {
   return lines.join("\n");
 }
 
+export function formatJourney(data: Obj): string {
+  const lines = ["# Journey", ""];
+  const j = expectKey(data, "journey", lines) ?? {};
+  lines.push(
+    `${val(j.name)} (ID ${val(j.id)}) | Status: ${val(j.status)} | Revision ${val(j.revision)} | lock_version ${val(j.lock_version)}`,
+    `Runs: ${date(j.start_at)} to ${date(j.end_at)} | Launched: ${date(j.launched_at)}`,
+    `Entry: ${JSON.stringify(j.entry)}`,
+    `Re-entry: ${JSON.stringify(j.re_entry)} | Control group: ${val(j.control_group)}%`,
+    `Goals: ${JSON.stringify(j.goals)}`,
+    `First step: ${val(j.first_step)}`,
+  );
+  for (const [id, st] of Object.entries((j.steps as Obj | undefined) ?? {})) {
+    const step = withoutHtml(st) as Obj;
+    // in_app steps keep their HTML under content.
+    const out = step?.content ? { ...step, content: withoutHtml(step.content) } : step;
+    lines.push(`- ${id}: ${JSON.stringify(out)}`);
+  }
+  return lines.join("\n");
+}
+
+export function formatPushEstimate(data: Obj): string {
+  const lines = [
+    "# Push audience",
+    "",
+    `${num(data.persons)} people on ${num(data.devices)} devices`,
+  ];
+  if (data.reachable !== null && data.reachable !== undefined)
+    lines.push(
+      `Reachable now: ${num(data.reachable)} devices (on platforms without push set up: ${num(data.no_app)})`,
+    );
+  lines.push(`No device to reach: ${num(data.no_channel)} | Not found: ${num(data.not_found)}`);
+  const platforms = Object.entries((data.platforms as Obj | undefined) ?? {});
+  if (platforms.length)
+    lines.push(
+      platforms
+        .map(([p, v]) => {
+          const o = v as Obj;
+          return `${p}: ${o.devices === null || o.devices === undefined ? "?" : num(o.devices)} devices${o.configured ? "" : " (push not configured)"}`;
+        })
+        .join(" | "),
+    );
+  if (data.incomplete) lines.push("The count is incomplete. Treat it as a lower bound.");
+  return lines.join("\n");
+}
+
+export function formatEngagementSettings(data: Obj): string {
+  const lines = ["# Engagement settings", ""];
+  const s = expectKey(data, "in_app_settings", lines) ?? {};
+  lines.push(
+    `In-app messages: ${s.enabled ? "on" : "off"}`,
+    `Caps per person: ${val(s.session_cap)} per session, ${val(s.day_cap)} per day`,
+    `Global control group: ${val(s.control_group)}%`,
+    `Push daily cap: ${s.push_daily_cap === null || s.push_daily_cap === undefined ? "none" : val(s.push_daily_cap)}`,
+  );
+  return lines.join("\n");
+}
+
 // ── Handlers ──
+
+export const handleGetJourney = async (
+  token: string,
+  a: { project_id: string; journey_id: string },
+): Promise<ToolResult> =>
+  success(
+    format(await projectPost(token, a.project_id, `journeys/${enc(a.journey_id)}`), formatJourney),
+  );
+
+export async function handleEstimatePush(
+  token: string,
+  a: { project_id: string; segment_id?: string; campaign_id?: string },
+): Promise<ToolResult> {
+  if (!a.segment_id === !a.campaign_id) throw new Error("Give segment_id or campaign_id.");
+  const data = a.campaign_id
+    ? await projectPost(
+        token,
+        a.project_id,
+        `push_campaigns/${enc(a.campaign_id)}/estimate`,
+        {},
+        heavy,
+      )
+    : await projectPost(
+        token,
+        a.project_id,
+        "push_campaigns/estimate",
+        { audience: { type: "segment", segment_id: a.segment_id } },
+        heavy,
+      );
+  return success(format(data, formatPushEstimate));
+}
+
+export const handleEngagementSettings = async (
+  token: string,
+  a: { project_id: string },
+): Promise<ToolResult> =>
+  success(
+    format(await projectPost(token, a.project_id, "in_app_settings"), formatEngagementSettings),
+  );
 
 export const handleListPush = async (token: string, a: ListArgs): Promise<ToolResult> =>
   success(
@@ -461,7 +578,8 @@ const journeyStatus = z.enum(["draft", "live", "paused", "ended"]).optional();
 const range = { from: reportFrom, to: reportTo };
 
 export function registerMessagingTools(server: McpServer): void {
-  server.registerTool(
+  const registerReadTool = registerRead(server);
+  registerReadTool(
     "list_push_campaigns",
     {
       title: "List Push Campaigns",
@@ -473,7 +591,7 @@ export function registerMessagingTools(server: McpServer): void {
     (args, extra) => runWithAuth(extra, (token) => handleListPush(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "get_push_campaign",
     {
       title: "Push Campaign Details",
@@ -482,13 +600,13 @@ export function registerMessagingTools(server: McpServer): void {
         ENTERPRISE,
       inputSchema: {
         project_id: projectId,
-        campaign_id: z.string().describe("ID from list_push_campaigns"),
+        campaign_id: pathSegment.describe("ID from list_push_campaigns"),
       },
     },
     (args, extra) => runWithAuth(extra, (token) => handleGetPush(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "list_in_app_messages",
     {
       title: "List In-App Messages",
@@ -498,7 +616,7 @@ export function registerMessagingTools(server: McpServer): void {
     (args, extra) => runWithAuth(extra, (token) => handleListInApp(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "get_in_app_message",
     {
       title: "In-App Message Details",
@@ -506,13 +624,13 @@ export function registerMessagingTools(server: McpServer): void {
         "Show one in-app message: content, triggers, targeting, caps and schedule." + ENTERPRISE,
       inputSchema: {
         project_id: projectId,
-        campaign_id: z.string().describe("ID from list_in_app_messages"),
+        campaign_id: pathSegment.describe("ID from list_in_app_messages"),
       },
     },
     (args, extra) => runWithAuth(extra, (token) => handleGetInApp(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "get_in_app_report",
     {
       title: "In-App Message Report",
@@ -521,7 +639,7 @@ export function registerMessagingTools(server: McpServer): void {
         ENTERPRISE,
       inputSchema: {
         project_id: projectId,
-        campaign_id: z.string(),
+        campaign_id: pathSegment,
         ...range,
         by: z.enum(["day", "hour"]).optional().describe("Trend bucket size (default day)"),
       },
@@ -529,7 +647,7 @@ export function registerMessagingTools(server: McpServer): void {
     (args, extra) => runWithAuth(extra, (token) => handleInAppReport(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "list_in_app_comments",
     {
       title: "Survey Comments",
@@ -538,7 +656,7 @@ export function registerMessagingTools(server: McpServer): void {
         ENTERPRISE,
       inputSchema: {
         project_id: projectId,
-        campaign_id: z.string(),
+        campaign_id: pathSegment,
         ...range,
         values: z
           .array(z.string())
@@ -551,7 +669,7 @@ export function registerMessagingTools(server: McpServer): void {
     (args, extra) => runWithAuth(extra, (token) => handleInAppComments(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "list_journeys",
     {
       title: "List Journeys",
@@ -563,7 +681,7 @@ export function registerMessagingTools(server: McpServer): void {
     (args, extra) => runWithAuth(extra, (token) => handleListJourneys(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "get_journey_report",
     {
       title: "Journey Report",
@@ -572,14 +690,57 @@ export function registerMessagingTools(server: McpServer): void {
         ENTERPRISE,
       inputSchema: {
         project_id: projectId,
-        journey_id: z.string().describe("ID from list_journeys"),
+        journey_id: pathSegment.describe("ID from list_journeys"),
         ...range,
       },
     },
     (args, extra) => runWithAuth(extra, (token) => handleJourneyReport(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
+    "get_journey",
+    {
+      title: "Journey Details",
+      description:
+        "Show one journey's setup: entry, re-entry, goals and every step (waits, splits, push, in-app). Use before save_journey." +
+        ENTERPRISE,
+      inputSchema: {
+        project_id: projectId,
+        journey_id: pathSegment.describe("ID from list_journeys"),
+      },
+    },
+    (args, extra) => runWithAuth(extra, (token) => handleGetJourney(token, args)),
+  );
+
+  registerReadTool(
+    "estimate_push_audience",
+    {
+      title: "Estimate Push Audience",
+      description:
+        "Count the people and devices a push would reach: for a segment (segment_id) or a saved campaign (campaign_id). Call it before sending and show the user the count." +
+        ENTERPRISE,
+      inputSchema: {
+        project_id: projectId,
+        segment_id: pathSegment.optional().describe("Segment ID from list_segments"),
+        campaign_id: pathSegment.optional().describe("Push campaign ID"),
+      },
+    },
+    (args, extra) => runWithAuth(extra, (token) => handleEstimatePush(token, args)),
+  );
+
+  registerReadTool(
+    "get_engagement_settings",
+    {
+      title: "Engagement Settings",
+      description:
+        "Show project-wide messaging settings: in-app on/off, per-person caps, global control group and push daily cap." +
+        ENTERPRISE,
+      inputSchema: { project_id: projectId },
+    },
+    (args, extra) => runWithAuth(extra, (token) => handleEngagementSettings(token, args)),
+  );
+
+  registerReadTool(
     "get_experiment_results",
     {
       title: "Experiment Results",
@@ -589,7 +750,7 @@ export function registerMessagingTools(server: McpServer): void {
       inputSchema: {
         project_id: projectId,
         kind: z.enum(["push", "in_app"]),
-        campaign_id: z.string().describe("ID from list_push_campaigns or list_in_app_messages"),
+        campaign_id: pathSegment.describe("ID from list_push_campaigns or list_in_app_messages"),
         ...range,
       },
     },

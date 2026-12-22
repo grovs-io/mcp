@@ -1,6 +1,38 @@
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { ServerRequest, ServerNotification } from "@modelcontextprotocol/sdk/types.js";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Obj } from "./utils.js";
+
+/** What the connected token may do; write tools are registered only when write is true. */
+export type ServerOptions = { write: boolean };
+
+type Register = McpServer["registerTool"];
+type Annotations = { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
+
+function withAnnotations(server: McpServer, defaults: Annotations): Register {
+  return ((name: string, config: { annotations?: Annotations }, cb: unknown) =>
+    server.registerTool(
+      name,
+      { ...config, annotations: { ...defaults, ...config.annotations } } as never,
+      cb as never,
+    )) as unknown as Register;
+}
+
+/** registerTool for reads: marks the tool read-only. */
+export function registerRead(server: McpServer): Register {
+  return withAnnotations(server, { readOnlyHint: true });
+}
+
+/** registerTool for write tools; a no-op for read-only tokens. Destructive unless a tool passes destructiveHint: false (pure creates/drafts). */
+export function registerWrite(server: McpServer, opts: ServerOptions): Register {
+  return opts.write
+    ? withAnnotations(server, { readOnlyHint: false, destructiveHint: true })
+    : ((() => undefined) as unknown as Register);
+}
+
+/** Description suffix for tools that need confirm: true. */
+export const CONFIRM_RULE =
+  " Before calling, show the user what will happen (name, audience size from the estimate tool, content, schedule) and ask them to approve. Then call with confirm: true.";
 
 export type ToolExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
 
@@ -61,4 +93,10 @@ export function format(data: unknown, formatter: (d: Obj) => string): string {
     text += `\n\n${warning}`;
   }
   return text;
+}
+
+/** Fixed text plus any backend _warning, for writes whose response body isn't shown. */
+export function withWarning(data: unknown, text: string): string {
+  const w = (data as Obj | null | undefined)?._warning;
+  return typeof w === "string" && w ? `${text}\n\n${w}` : text;
 }

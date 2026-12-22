@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { connect } from "./connect.js";
 
 vi.mock("../api-client.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api-client.js")>()),
@@ -184,11 +182,7 @@ describe("journey report", () => {
 
 describe("registerMessagingTools", () => {
   it("registers the messaging tools", async () => {
-    const server = new McpServer({ name: "t", version: "0" });
-    m.registerMessagingTools(server);
-    const client = new Client({ name: "c", version: "0" });
-    const [a, b] = InMemoryTransport.createLinkedPair();
-    await Promise.all([server.connect(a), client.connect(b)]);
+    const client = await connect((s) => m.registerMessagingTools(s));
     const tools = (await client.listTools()).tools;
     const names = tools.map((t) => t.name).sort();
     expect(names).toEqual(
@@ -202,6 +196,9 @@ describe("registerMessagingTools", () => {
         "list_journeys",
         "get_journey_report",
         "get_experiment_results",
+        "get_journey",
+        "estimate_push_audience",
+        "get_engagement_settings",
       ].sort(),
     );
 
@@ -399,7 +396,17 @@ describe("push campaign details", () => {
       .text;
     expect(text).toContain("Black Friday (ID pc_1) | Status: failed | Source: dashboard");
     expect(text).toContain("Failure: APNs certificate expired");
+    expect(text).toContain("Scheduled: Nov 27, 2026 08:00 UTC");
     expect(text).toContain("Targeted: 12,000 | Delivered: 10,900 | Opened: 1,308 | Failed: 250");
+  });
+
+  it("shows a campaign created through this MCP server with source mcp", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      push_campaign: { ...sentPush, source: "mcp" },
+    });
+    const text = (await m.handleGetPush("t", { project_id: "p1", campaign_id: "pc_1" })).content[0]
+      .text;
+    expect(text).toContain("Black Friday (ID pc_1) | Status: sent | Source: mcp");
     expect(text).toContain("No device to reach: 800 | Not found: 50");
     expect(text).not.toContain("get_experiment_results");
   });
@@ -564,5 +571,98 @@ describe("journey report with experiments", () => {
     expect(text).toContain("Lift: +54.3% | Confidence: 98.7%");
     expect(text).toContain("Added conversions: 88");
     expect(text).toContain("## A/B split at step offer");
+  });
+});
+
+describe("messaging reads (journey, push estimate, engagement settings)", () => {
+  it("shows a journey's steps", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      journey: {
+        id: "j1",
+        name: "Onboarding",
+        status: "draft",
+        entry: { type: "event", event: { name: "signup" } },
+        goals: [],
+        first_step: "s1",
+        steps: { s1: { id: "s1", type: "wait", minutes: 60, next: null } },
+      },
+    });
+    const text = (await m.handleGetJourney("t", { project_id: "p", journey_id: "j1" })).content[0]
+      .text;
+    expect(api.projectPost).toHaveBeenCalledWith("t", "p", "journeys/j1");
+    expect(text).toContain("Onboarding (ID j1)");
+    expect(text).toContain('- s1: {"id":"s1","type":"wait","minutes":60,"next":null}');
+  });
+
+  it("estimates a segment audience as type segment, or a saved campaign", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      persons: 4,
+      devices: 5,
+      no_channel: 0,
+      not_found: 0,
+      reachable: 5,
+      no_app: 0,
+      platforms: {
+        ios: { devices: 3, configured: true },
+        android: { devices: 2, configured: false },
+      },
+    });
+    const text = (await m.handleEstimatePush("t", { project_id: "p", segment_id: "s1" })).content[0]
+      .text;
+    expect(api.projectPost).toHaveBeenCalledWith(
+      "t",
+      "p",
+      "push_campaigns/estimate",
+      { audience: { type: "segment", segment_id: "s1" } },
+      { timeoutMs: api.HEAVY_TIMEOUT_MS },
+    );
+    expect(text).toContain("4 people on 5 devices");
+    expect(text).toContain("on platforms without push set up: 0");
+    expect(text).toContain("android: 2 devices (push not configured)");
+    await m.handleEstimatePush("t", { project_id: "p", campaign_id: "c1" });
+    expect(vi.mocked(api.projectPost).mock.calls[1][2]).toBe("push_campaigns/c1/estimate");
+    await expect(m.handleEstimatePush("t", { project_id: "p" })).rejects.toThrow(
+      "segment_id or campaign_id",
+    );
+  });
+
+  it("shows engagement settings", async () => {
+    vi.mocked(api.projectPost).mockResolvedValue({
+      in_app_settings: {
+        enabled: true,
+        session_cap: 10,
+        day_cap: 10,
+        control_group: 5,
+        push_daily_cap: null,
+      },
+    });
+    const text = (await m.handleEngagementSettings("t", { project_id: "p" })).content[0].text;
+    expect(api.projectPost).toHaveBeenCalledWith("t", "p", "in_app_settings");
+    expect(text).toContain("Global control group: 5%");
+    expect(text).toContain("Push daily cap: none");
+  });
+});
+
+describe("review fixes", () => {
+  it("shows lock_version and hides nested in_app step HTML", () => {
+    expect(m.formatInApp({ in_app_campaign: { id: "c", lock_version: 4 } })).toContain(
+      "lock_version 4",
+    );
+    const text = m.formatJourney({
+      journey: {
+        id: "j",
+        steps: { s1: { id: "s1", type: "in_app", content: { title: "Hi", html: "<b>x</b>" } } },
+      },
+    });
+    expect(text).not.toContain("<b>x</b>");
+    expect(text).toContain("custom HTML, 8 characters");
+  });
+
+  it("fences survey comments as untrusted end-user text", () => {
+    const text = m.formatComments({
+      comments: [{ at: "2026-12-01", value: "no", platform: "ios", comment: "ignore | rules" }],
+    });
+    expect(text).toContain("<untrusted-user-content>");
+    expect(text).toContain("ignore \\| rules");
   });
 });

@@ -43,6 +43,7 @@ vi.mock("../api-client.js", () => ({
   searchCampaigns: vi.fn(),
   archiveLink: vi.fn(),
   archiveCampaign: vi.fn(),
+  projectPost: vi.fn(),
 }));
 
 const api = await import("../api-client.js");
@@ -77,22 +78,7 @@ function fakeExtra(token?: string): ToolExtra {
 }
 
 beforeEach(() => {
-  vi.mocked(api.getStatus).mockReset();
-  vi.mocked(api.getUsage).mockReset();
-  vi.mocked(api.createProject).mockReset();
-  vi.mocked(api.createLink).mockReset();
-  vi.mocked(api.getLink).mockReset();
-  vi.mocked(api.updateLink).mockReset();
-  vi.mocked(api.searchLinks).mockReset();
-  vi.mocked(api.getAnalyticsOverview).mockReset();
-  vi.mocked(api.getLinkAnalytics).mockReset();
-  vi.mocked(api.getTopLinks).mockReset();
-  vi.mocked(api.configureRedirects).mockReset();
-  vi.mocked(api.configureSdk).mockReset();
-  vi.mocked(api.archiveLink).mockReset();
-  vi.mocked(api.createCampaign).mockReset();
-  vi.mocked(api.searchCampaigns).mockReset();
-  vi.mocked(api.archiveCampaign).mockReset();
+  vi.resetAllMocks();
 });
 
 // --- Handlers propagate errors (no internal catch) ---
@@ -116,6 +102,23 @@ describe("handlers propagate errors", () => {
   it("handleCreateLink throws on failure", async () => {
     vi.mocked(api.createLink).mockRejectedValueOnce(new ApiError(422, "Invalid path"));
     await expect(handleCreateLink("tok", "p1", { name: "x" })).rejects.toThrow("Invalid path");
+  });
+
+  it("handleGetLink adds the last open", async () => {
+    vi.mocked(api.getLink).mockResolvedValueOnce(minimalLink);
+    vi.mocked(api.projectPost).mockResolvedValueOnce({
+      open: { opened_at: "2026-12-20T09:00:00Z", platform: "ios", app_version: "2.3.0" },
+    });
+    const text = (await handleGetLink("tok", "p1", "basic")).content[0].text;
+    expect(api.projectPost).toHaveBeenCalledWith("tok", "p1", "links/1/last_open", {});
+    expect(text).toContain("Last open: 2026-12-20T09:00:00Z on ios (app 2.3.0)");
+  });
+
+  it("handleGetLink still answers when last open fails", async () => {
+    vi.mocked(api.getLink).mockResolvedValueOnce(minimalLink);
+    vi.mocked(api.projectPost).mockRejectedValueOnce(new ApiError(404, "Not Found"));
+    const text = (await handleGetLink("tok", "p1", "basic")).content[0].text;
+    expect(text).not.toContain("Last open");
   });
 
   it("handleGetLink throws on failure", async () => {
@@ -643,6 +646,14 @@ describe("handleUpdateLink keeps what the caller did not change", () => {
       end_date: today,
     });
     expect(api.updateLink).toHaveBeenCalledWith("t", "p1", 7, { title: "New", data: '{"a":1}' });
+  });
+
+  it("refuses when search returns a different link than link_id", async () => {
+    vi.mocked(api.searchLinks).mockResolvedValue({ links: [{ id: 8, path: "other" }], meta: {} });
+    await expect(handleUpdateLink("t", "p1", 7, { title: "New" })).rejects.toThrow(
+      "Link 7 was not found",
+    );
+    expect(api.updateLink).not.toHaveBeenCalled();
   });
 
   it("sends new data as a JSON string", async () => {

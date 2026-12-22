@@ -73,9 +73,23 @@ export async function handleGetLink(
   projectId: string,
   path: string,
 ): Promise<ToolResult> {
-  return success(
-    format(await api.getLink(token, projectId, path), (o) => formatLink(o, "Details")),
-  );
+  const data = await api.getLink(token, projectId, path);
+  let text = format(data, (o) => formatLink(o, "Details"));
+  const id = ((data as Obj | null)?.link as Obj | undefined)?.id;
+  if (id !== undefined && id !== null) {
+    // Best effort: an older backend has no last_open route. Normal timeout, not the heavy one.
+    const last = await api
+      .projectPost(token, projectId, `links/${encodeURIComponent(String(id))}/last_open`, {})
+      .catch(() => undefined);
+    if (last && typeof last === "object") text += `\n\n${formatLastOpen(last as Obj)}`;
+  }
+  return success(text);
+}
+
+export function formatLastOpen(data: Obj): string {
+  const o = data.open as Obj | null;
+  if (!o) return "Last open: never opened";
+  return `Last open: ${String(o.opened_at ?? "—")} on ${String(o.platform ?? "—")} (app ${String(o.app_version ?? "—")})`;
 }
 
 export interface UpdateLinkInput extends Omit<UpdateLinkData, "data" | "custom_redirects"> {
@@ -93,7 +107,9 @@ async function findLinkRow(token: string, projectId: string, linkId: number): Pr
     const archived = (await api.searchLinks(token, projectId, { ...params, active: false })) as Obj;
     row = (archived.links as Obj[] | undefined)?.[0];
   }
-  if (!row) throw new Error(`Link ${linkId} was not found in this project.`);
+  // Guard against a backend that ignores link_id and returns some other link.
+  if (!row || Number(row.id) !== linkId)
+    throw new Error(`Link ${linkId} was not found in this project.`);
   return row;
 }
 

@@ -26,7 +26,7 @@ description: Search, list, and update your existing tracking links — change me
 
 ## Archiving links
 
-`archive_link` permanently deactivates a link — it stops redirecting users. **This cannot be undone. Always confirm with the user before calling.**
+`archive_link` permanently deactivates a link — it stops redirecting users. **This cannot be undone. Ask the user to approve, then call with `confirm: true`.**
 
 `archive_link` takes `project_id` + numeric `link_id` (not a path slug). If the user says "delete the summer-sale link," you need to look up the numeric ID first via `search_links` or `get_link`.
 

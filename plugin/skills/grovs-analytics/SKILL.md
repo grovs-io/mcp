@@ -64,6 +64,8 @@ The `path` parameter accepts a full link URL or just the slug — the server ext
 
 For "by country", trends over time, filters, retention or dashboards, use the grovs-insights skill (`query_metric`, `get_key_metrics`, `get_retention`).
 
+To rank campaigns by activity in a range (per-campaign views, opens, installs, revenue; honours platform), use `get_campaign_analytics`. It has no all-campaign totals; use `get_analytics_overview` for project totals. `get_link` also shows when a link was last opened. Rename a campaign with `update_campaign`.
+
 ## All tool responses are pre-formatted
 
 Every Grovs tool returns human-readable formatted text. Don't reformat — just present and add context.

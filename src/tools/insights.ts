@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { projectPost, HEAVY_TIMEOUT_MS } from "../api-client.js";
-import { runWithAuth, success, format, type ToolResult } from "./run.js";
+import { runWithAuth, success, format, formatError, type ToolResult, registerRead } from "./run.js";
 import { val, num, delta, cents, pct, expectKey, expectArray, table } from "./format-helpers.js";
 import {
   projectId,
@@ -153,11 +153,58 @@ export async function handleQueryMetric(token: string, a: QueryMetricArgs): Prom
   return success(format(data, (o) => formatMetricQuery(o, a)));
 }
 
-export async function handleKeyMetrics(token: string, a: RangeArgs): Promise<ToolResult> {
-  const data = await projectPost(token, a.project_id, "analytics/key-metrics", withoutProject(a), {
-    timeoutMs: HEAVY_TIMEOUT_MS,
-  });
-  return success(format(data, formatKeyMetrics));
+export const SERIES_METRICS = [
+  "views",
+  "link_views",
+  "opens",
+  "installs",
+  "link_driven_installs",
+  "organic_installs",
+  "reinstalls",
+  "app_opens",
+  "referred_users",
+  "revenue",
+] as const;
+
+export interface KeyMetricsArgs extends RangeArgs {
+  series?: (typeof SERIES_METRICS)[number];
+  granularity?: string;
+}
+
+export function formatSeries(data: Obj): string {
+  if (data.unsupported) return `${val(data.metric)} over time: not available with these filters`;
+  const money = data.metric === "revenue";
+  const points = (data.points as Obj[] | undefined) ?? [];
+  return `${val(data.metric)} over time: ${points.map((p) => `${val(p.date)} ${money ? cents(p.value) : num(p.value)}`).join(", ") || "no data"}`;
+}
+
+export async function handleKeyMetrics(token: string, a: KeyMetricsArgs): Promise<ToolResult> {
+  const { series, granularity, ...range } = a;
+  const opts = { timeoutMs: HEAVY_TIMEOUT_MS };
+  const [dataResult, seriesResult] = await Promise.allSettled([
+    projectPost(token, a.project_id, "analytics/key-metrics", withoutProject(range), opts),
+    series
+      ? projectPost(
+          token,
+          a.project_id,
+          "analytics/key-metrics/series",
+          { ...withoutProject(range), metric: series, granularity },
+          opts,
+        )
+      : Promise.resolve(undefined),
+  ]);
+  if (dataResult.status === "rejected") throw dataResult.reason;
+  let text = format(dataResult.value, formatKeyMetrics);
+  if (
+    seriesResult.status === "fulfilled" &&
+    seriesResult.value &&
+    typeof seriesResult.value === "object"
+  ) {
+    text += `\n\n${formatSeries(seriesResult.value as Obj)}`;
+  } else if (seriesResult.status === "rejected") {
+    text += `\n\nSeries not available: ${formatError(seriesResult.reason)}`;
+  }
+  return success(text);
 }
 
 export async function handleRetention(token: string, a: RangeArgs): Promise<ToolResult> {
@@ -176,7 +223,8 @@ const range = {
 };
 
 export function registerInsightTools(server: McpServer): void {
-  server.registerTool(
+  const registerReadTool = registerRead(server);
+  registerReadTool(
     "query_metric",
     {
       title: "Query a Metric",
@@ -199,19 +247,27 @@ export function registerInsightTools(server: McpServer): void {
     (args, extra) => runWithAuth(extra, (token) => handleQueryMetric(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "get_key_metrics",
     {
       title: "Key Metrics",
       description:
         "Headline numbers for a project: views, opens, installs (from links and organic), app opens, new and returning users, revenue, ARPU and ARPPU. " +
-        "Supports platform and event filters; revenue figures are not available when filters other than platform are used.",
-      inputSchema: range,
+        "Supports platform and event filters; revenue figures are not available when filters other than platform are used. " +
+        "Pass series to add a time series of one metric.",
+      inputSchema: {
+        ...range,
+        series: z
+          .enum(SERIES_METRICS)
+          .optional()
+          .describe("Also return this metric per day/week/month"),
+        granularity,
+      },
     },
     (args, extra) => runWithAuth(extra, (token) => handleKeyMetrics(token, args)),
   );
 
-  server.registerTool(
+  registerReadTool(
     "get_retention",
     {
       title: "User Retention",

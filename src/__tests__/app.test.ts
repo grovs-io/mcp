@@ -40,7 +40,7 @@ describe("GET /.well-known/oauth-protected-resource", () => {
     expect(res.body).toEqual({
       resource: "https://mcp.grovs.io",
       authorization_servers: ["https://api.grovs.io"],
-      scopes_supported: ["mcp:full"],
+      scopes_supported: ["mcp:read", "mcp:write"],
     });
   });
 });
@@ -167,6 +167,61 @@ describe("auth middleware", () => {
       .send({});
 
     expect(res.status).toBe(502);
+  });
+});
+
+async function listToolsOverHttp(token: string): Promise<string[]> {
+  const res = await request(app)
+    .post("/mcp")
+    .set("Authorization", `Bearer ${token}`)
+    .set("Content-Type", "application/json")
+    .set("Accept", "application/json, text/event-stream")
+    .send({ jsonrpc: "2.0", method: "tools/list", id: 1, params: {} });
+  const line = res.text.split("\n").find((l) => l.startsWith("data: "));
+  const body = JSON.parse(line ? line.slice(6) : res.text);
+  return body.result.tools.map((t: { name: string }) => t.name);
+}
+
+describe("token access", () => {
+  it("serves no write tools when validate says write: false", async () => {
+    vi.mocked(global.fetch).mockResolvedValue(
+      mockFetchResponse(200, { valid: true, write: false }),
+    );
+    const tools = await listToolsOverHttp("read-token");
+    expect(tools).toContain("get_status");
+    expect(tools).not.toContain("create_link");
+  });
+
+  it("serves write tools when validate says write: true", async () => {
+    vi.mocked(global.fetch).mockResolvedValue(mockFetchResponse(200, { valid: true, write: true }));
+    expect(await listToolsOverHttp("write-token")).toContain("create_link");
+  });
+
+  it("fails closed to read-only when validate returns non-JSON", async () => {
+    vi.mocked(global.fetch).mockResolvedValue(new Response("<html></html>", { status: 200 }));
+    const tools = await listToolsOverHttp("html-token");
+    expect(tools).toContain("get_status");
+    expect(tools).not.toContain("create_link");
+  });
+
+  it("fails closed to read-only when validate returns a non-object JSON body", async () => {
+    vi.mocked(global.fetch).mockResolvedValue(mockFetchResponse(200, [{ write: true }]));
+    expect(await listToolsOverHttp("array-token")).not.toContain("create_link");
+    vi.mocked(global.fetch).mockResolvedValue(mockFetchResponse(200, null));
+    expect(await listToolsOverHttp("null-token")).not.toContain("create_link");
+  });
+
+  it("treats a missing write flag (older backend) as write", async () => {
+    expect(await listToolsOverHttp("legacy-token")).toContain("create_link");
+  });
+
+  it("keeps the access with the cached token", async () => {
+    const fetchSpy = vi.mocked(global.fetch);
+    fetchSpy.mockResolvedValue(mockFetchResponse(200, { valid: true, write: false }));
+    await listToolsOverHttp("cached-read");
+    const tools = await listToolsOverHttp("cached-read");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(tools).not.toContain("create_link");
   });
 });
 

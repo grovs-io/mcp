@@ -8,7 +8,13 @@ export const ENUMS = enums;
 export const PROJECT_ID_DESC =
   "Prod or Test Project ID from get_status (use the Prod/Test Project ID columns, NOT the instance ID)";
 
-export const projectId = z.string().describe(PROJECT_ID_DESC);
+// IDs that go into URL paths: "." and ".." would resolve to a parent route.
+export const pathSegment = z
+  .string()
+  .min(1)
+  .refine((s) => s !== "." && s !== "..", "Invalid ID");
+
+export const projectId = pathSegment.describe(PROJECT_ID_DESC);
 
 export const platform = z
   .enum(["ios", "android", "web"])
@@ -109,3 +115,9 @@ export function assertReportRange(from?: string, to?: string): void {
     );
   }
 }
+
+export const instanceId = pathSegment.describe("Instance ID from get_status (not a project ID)");
+
+export const confirm = z
+  .literal(true)
+  .describe("Set true only after the user approved this exact action");

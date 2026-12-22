@@ -11,8 +11,8 @@ if (isStdio) {
   await server.connect(transport);
 } else {
   const PORT = parseInt(process.env.PORT || "8080", 10);
-  const GROVS_API_URL = process.env.GROVS_API_URL || "https://mcp.grovs.io";
-  const PUBLIC_URL = process.env.PUBLIC_URL || `http://localhost:${PORT}`;
+  const GROVS_API_URL = (process.env.GROVS_API_URL || "https://mcp.grovs.io").replace(/\/+$/, "");
+  const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/+$/, "");
 
   const app = createApp(GROVS_API_URL, PUBLIC_URL);
 

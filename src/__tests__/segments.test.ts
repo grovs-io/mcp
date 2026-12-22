@@ -1,12 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { connect as connectTools, call } from "./connect.js";
 
 vi.mock("../api-client.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api-client.js")>()),
   HEAVY_TIMEOUT_MS: 95_000,
   projectPost: vi.fn(),
+  projectRequest: vi.fn(),
 }));
 
 vi.mock("../tools/run.js", async (importOriginal) => {
@@ -39,7 +38,7 @@ const def = {
 };
 
 beforeEach(() => {
-  vi.mocked(api.projectPost).mockReset();
+  vi.resetAllMocks();
 });
 
 describe("segment definition schema", () => {
@@ -158,23 +157,29 @@ describe("list_segments", () => {
 });
 
 describe("registered segment tools", () => {
-  async function connect() {
-    const server = new McpServer({ name: "test", version: "0" });
-    registerSegmentTools(server);
-    const client = new Client({ name: "c", version: "0" });
-    const [a, b] = InMemoryTransport.createLinkedPair();
-    await Promise.all([server.connect(a), client.connect(b)]);
-    return client;
-  }
+  const connect = () => connectTools((s) => registerSegmentTools(s, { write: true }));
 
-  it("registers the five tools", async () => {
+  it("refuses archived: true without confirm in the schema", async () => {
+    const r = await call(await connect(), "update_segment", {
+      project_id: "p1",
+      segment_id: "s1",
+      archived: true,
+    });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("needs confirm: true");
+    expect(api.projectRequest).not.toHaveBeenCalled();
+  });
+
+  it("registers the seven tools", async () => {
     const names = (await (await connect()).listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
       "create_segment",
       "estimate_segment",
+      "get_segment",
       "get_segment_breakdown",
       "get_segment_fields",
       "list_segments",
+      "update_segment",
     ]);
   });
 
@@ -335,6 +340,73 @@ describe("saved segments and their breakdowns", () => {
     expect(vi.mocked(api.projectPost).mock.calls[0][3]).toEqual({
       by: "platform",
       result_id: "0123456789abcdef0123456789abcdef",
+    });
+  });
+});
+
+const seg = await import("../tools/segments.js");
+
+describe("get_segment and update_segment", () => {
+  const segment = {
+    id: "s1",
+    name: "Buyers",
+    description: null,
+    archived: false,
+    size: { date: "2026-12-20", persons: 40, devices: 50 },
+    definition: {
+      operator: "and",
+      groups: [
+        {
+          operator: "and",
+          conditions: [{ type: "profile", field: "properties.tier", op: "is", value: "[hidden]" }],
+        },
+      ],
+    },
+  };
+
+  it("shows the segment with its size history", async () => {
+    vi.mocked(api.projectPost)
+      .mockResolvedValueOnce({ segment })
+      .mockResolvedValueOnce({
+        size_history: [{ date: "2026-12-20", persons: 40, incomplete: false }],
+      });
+    const text = (await seg.handleGetSegment("t", { project_id: "p", segment_id: "s1" })).content[0]
+      .text;
+    expect(vi.mocked(api.projectPost).mock.calls.map((c) => c[2])).toEqual([
+      "segments/s1",
+      "segments/s1/size_history",
+    ]);
+    expect(text).toContain("Buyers (ID s1)");
+    expect(text).toContain("Size: 40 people");
+    expect(text).toContain("Size history: 2026-12-20 40");
+    expect(text).toContain("[hidden]");
+  });
+
+  it("PATCHes changes and needs confirm to archive", async () => {
+    vi.mocked(api.projectRequest).mockResolvedValue({ segment });
+    await seg.handleUpdateSegment("t", { project_id: "p", segment_id: "s1", name: "B" });
+    expect(api.projectRequest).toHaveBeenCalledWith(
+      "t",
+      "PATCH",
+      "p",
+      "segments/s1",
+      { name: "B" },
+      {
+        timeoutMs: 95_000,
+      },
+    );
+    await expect(
+      seg.handleUpdateSegment("t", { project_id: "p", segment_id: "s1", archived: true }),
+    ).rejects.toThrow("confirm");
+    await seg.handleUpdateSegment("t", {
+      project_id: "p",
+      segment_id: "s1",
+      archived: true,
+      confirm: true,
+    });
+    expect(vi.mocked(api.projectRequest).mock.calls[1][4]).toEqual({
+      archived: true,
+      confirm: true,
     });
   });
 });

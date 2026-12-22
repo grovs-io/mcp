@@ -25,6 +25,13 @@ export function formatStatus(data: Obj): string {
 
   const user = expectKey(data, "user", lines) ?? {};
   lines.push(`User: ${val(user.name)} (${val(user.email)})`);
+  if (data.access === "read") {
+    lines.push(
+      `Access: read-only. To make changes, disconnect Grovs in your AI tool, reconnect and tick Allow changes.`,
+    );
+  } else if (data.access === "write") {
+    lines.push(`Access: can make changes`);
+  }
   lines.push(``);
 
   const instances = expectArray(data, "instances", lines);
@@ -33,17 +40,16 @@ export function formatStatus(data: Obj): string {
     return lines.join("\n");
   }
 
-  lines.push(`| Project | Instance ID | Prod Project ID | Test Project ID | Prod Domain |`);
-  lines.push(`|---------|-------------|-----------------|-----------------|-------------|`);
-
-  for (const inst of instances) {
-    const prod = inst.production as Obj | null;
-    const test = inst.test as Obj | null;
-    const name = prod ? val(prod.name) : val(inst.name);
-    lines.push(
-      `| ${name} | ${val(inst.id)} | ${val(prod?.id)} | ${val(test?.id)} | ${val(prod?.domain)} |`,
-    );
-  }
+  lines.push(
+    ...table(
+      ["Project", "Instance ID", "Prod Project ID", "Test Project ID", "Prod Domain"],
+      instances.map((inst) => {
+        const prod = inst.production as Obj | null;
+        const test = inst.test as Obj | null;
+        return [prod ? prod.name : inst.name, inst.id, prod?.id, test?.id, prod?.domain];
+      }),
+    ),
+  );
 
   for (const inst of instances) {
     lines.push(``);
@@ -59,6 +65,8 @@ const FEATURE_NAMES: Record<string, string> = {
   push_campaigns: "push campaigns",
   in_app: "in-app messages",
   journeys: "journeys",
+  north_star: "north star",
+  funnels: "funnels",
 };
 const APP_NAMES: Record<string, string> = {
   ios: "iOS",
@@ -457,15 +465,21 @@ export function formatListCampaigns(data: Obj): string {
     return lines.join("\n");
   }
 
-  lines.push(`| # | Name | ID | Views | Opens | Installs | Revenue | Archived |`);
-  lines.push(`|---|------|----|-------|-------|----------|---------|----------|`);
-
-  for (let i = 0; i < campaigns.length; i++) {
-    const c = campaigns[i];
-    lines.push(
-      `| ${i + 1} | ${val(c.name)} | ${val(c.id)} | ${val(c.total_views)} | ${val(c.total_opens)} | ${val(c.total_installs)} | ${cents(c.total_revenue)} | ${yesNo(c.archived)} |`,
-    );
-  }
+  lines.push(
+    ...table(
+      ["#", "Name", "ID", "Views", "Opens", "Installs", "Revenue", "Archived"],
+      campaigns.map((c, i) => [
+        i + 1,
+        c.name,
+        c.id,
+        c.total_views,
+        c.total_opens,
+        c.total_installs,
+        cents(c.total_revenue),
+        yesNo(c.archived),
+      ]),
+    ),
+  );
 
   return lines.join("\n");
 }

@@ -54,8 +54,8 @@ describe("formatError", () => {
   });
 });
 
-async function toolNames(): Promise<string[]> {
-  const server = createServer();
+async function toolNames(opts?: { write: boolean }): Promise<string[]> {
+  const server = createServer(opts);
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
   const client = new Client({ name: "test", version: "1.0.0" });
@@ -65,49 +65,156 @@ async function toolNames(): Promise<string[]> {
   return tools.map((t) => t.name);
 }
 
-it("registers exactly the expected tools", async () => {
-  expect((await toolNames()).sort()).toEqual(
-    [
-      "get_status",
-      "get_usage",
-      "create_project",
-      "create_link",
-      "get_link",
-      "update_link",
-      "archive_link",
-      "search_links",
-      "get_analytics_overview",
-      "get_link_analytics",
-      "get_top_links",
-      "configure_redirects",
-      "configure_sdk",
-      "create_campaign",
-      "list_campaigns",
-      "archive_campaign",
-      "query_metric",
-      "get_key_metrics",
-      "get_retention",
-      "search_events",
-      "list_event_fields",
-      "list_event_field_values",
-      "list_dashboards",
-      "create_dashboard",
-      "list_segments",
-      "get_segment_fields",
-      "estimate_segment",
-      "create_segment",
-      "get_segment_breakdown",
-      "list_push_campaigns",
-      "get_push_campaign",
-      "list_in_app_messages",
-      "get_in_app_message",
-      "get_in_app_report",
-      "list_in_app_comments",
-      "list_journeys",
-      "get_journey_report",
-      "get_experiment_results",
-    ].sort(),
-  );
+const READ_TOOLS = [
+  "get_status",
+  "get_usage",
+  "get_link",
+  "search_links",
+  "get_analytics_overview",
+  "get_link_analytics",
+  "get_top_links",
+  "list_campaigns",
+  "query_metric",
+  "get_key_metrics",
+  "get_retention",
+  "search_events",
+  "list_event_fields",
+  "list_event_field_values",
+  "list_dashboards",
+  "list_segments",
+  "get_segment_fields",
+  "estimate_segment",
+  "get_segment_breakdown",
+  "list_push_campaigns",
+  "get_push_campaign",
+  "list_in_app_messages",
+  "get_in_app_message",
+  "get_in_app_report",
+  "list_in_app_comments",
+  "list_journeys",
+  "get_journey_report",
+  "get_experiment_results",
+  // E2
+  "get_north_star",
+  "list_north_star_candidates",
+  "get_north_star_report",
+  "list_funnels",
+  "get_funnel_report",
+  "get_screens_report",
+  "get_paths_report",
+  // E3
+  "get_version_distribution",
+  "get_user_trends",
+  "get_sources_breakdown",
+  "get_event_volume",
+  "get_revenue",
+  "get_campaign_analytics",
+  "get_project_settings",
+  "list_smart_banners",
+  "get_segment",
+  "get_journey",
+  "estimate_push_audience",
+  "get_engagement_settings",
+  "list_event_destinations",
+  "get_setup_progress",
+  "list_members",
+];
+
+const WRITE_TOOLS = [
+  "create_project",
+  "create_link",
+  "update_link",
+  "archive_link",
+  "configure_redirects",
+  "configure_sdk",
+  "create_campaign",
+  "archive_campaign",
+  "create_dashboard",
+  "create_segment",
+  // E4
+  "set_north_star",
+  "save_funnel",
+  "update_dashboard",
+  "save_dashboard_widget",
+  "update_campaign",
+  "update_project_settings",
+  "add_custom_domain",
+  "verify_custom_domain",
+  "update_project",
+  "set_setup_step",
+  // E5
+  "update_segment",
+  "save_smart_banner",
+  "smart_banner_action",
+  "save_push_campaign",
+  "push_campaign_action",
+  "save_in_app_message",
+  "in_app_message_action",
+  "save_journey",
+  "journey_action",
+  "update_engagement_settings",
+  // E6
+  "delete_item",
+];
+
+// Pure creates, drafts and read-like writes; every other write is destructive.
+const NON_DESTRUCTIVE = [
+  "create_project",
+  "create_link",
+  "create_campaign",
+  "create_dashboard",
+  "create_segment",
+  "add_custom_domain",
+  "verify_custom_domain",
+  "save_push_campaign",
+];
+
+async function listTools(opts?: { write: boolean }) {
+  const server = createServer(opts);
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverSide);
+  const client = new Client({ name: "test", version: "1.0.0" });
+  await client.connect(clientSide);
+  const { tools } = await client.listTools();
+  await client.close();
+  return tools;
+}
+
+it("registers exactly the expected tools (81: 50 reads, 31 writes)", async () => {
+  expect(READ_TOOLS).toHaveLength(50);
+  expect(WRITE_TOOLS).toHaveLength(31);
+  expect((await toolNames()).sort()).toEqual([...READ_TOOLS, ...WRITE_TOOLS].sort());
+});
+
+it("hides write tools from a read-only connection", async () => {
+  expect((await toolNames({ write: false })).sort()).toEqual([...READ_TOOLS].sort());
+});
+
+it("annotates every tool: reads read-only, writes destructive unless pure creates/drafts", async () => {
+  for (const t of await listTools({ write: true })) {
+    const a = t.annotations ?? {};
+    if (READ_TOOLS.includes(t.name)) {
+      expect(a.readOnlyHint, t.name).toBe(true);
+    } else {
+      expect(a.readOnlyHint, t.name).toBe(false);
+      expect(a.destructiveHint, t.name).toBe(!NON_DESTRUCTIVE.includes(t.name));
+    }
+  }
+});
+
+it("tells the agent to get approval on every confirm tool", async () => {
+  for (const t of await listTools({ write: true })) {
+    if (!("confirm" in (t.inputSchema.properties ?? {}))) continue;
+    expect(t.description, t.name).toMatch(/approve/);
+  }
+});
+
+it("archive tools require confirm: true", async () => {
+  const tools = await listTools({ write: true });
+  for (const name of ["archive_link", "archive_campaign"]) {
+    const t = tools.find((x) => x.name === name)!;
+    expect(t.inputSchema.required, name).toContain("confirm");
+  }
 });
 
 it("gives every tool a title and a description", async () => {

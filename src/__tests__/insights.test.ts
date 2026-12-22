@@ -120,6 +120,21 @@ describe("get_key_metrics", () => {
   });
 });
 
+describe("get_key_metrics series failure", () => {
+  it("shows the key metrics plus a note when the series call fails", async () => {
+    vi.mocked(api.projectPost)
+      .mockResolvedValueOnce({
+        metrics: { views: 10, installs: 2, new_users: 1, returning_users: 1, total_users: 2 },
+        unsupported_metrics: [],
+      })
+      .mockRejectedValueOnce(new Error("boom"));
+    const text = (await handleKeyMetrics("t", { project_id: "p1", series: "installs" })).content[0]
+      .text;
+    expect(text).toContain("Views: 10");
+    expect(text).toContain("Series not available: boom");
+  });
+});
+
 describe("get_key_metrics revenue", () => {
   it("says when no revenue was recorded", async () => {
     vi.mocked(api.projectPost).mockResolvedValue({

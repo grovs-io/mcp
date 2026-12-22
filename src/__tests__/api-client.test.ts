@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   ApiError,
   projectPost,
+  projectRequest,
+  instanceRequest,
   HEAVY_TIMEOUT_MS,
   getStatus,
   createProject,
@@ -78,6 +80,15 @@ describe("request: success", () => {
 
     const [, opts] = mockFetch.mock.calls[0];
     expect(opts.body).toBeUndefined();
+  });
+});
+
+describe("base URL", () => {
+  it("drops a trailing slash from GROVS_API_URL", async () => {
+    process.env.GROVS_API_URL = "https://api.test.com//";
+    mockFetch.mockResolvedValueOnce(jsonResponse({}));
+    await getStatus("tok");
+    expect(mockFetch.mock.calls[0][0]).toBe("https://api.test.com/api/v1/mcp/status");
   });
 });
 
@@ -233,6 +244,12 @@ describe("URL encoding", () => {
     expect(url).toContain("project_id=proj1");
   });
 
+  it("rejects empty, . and .. paths in getLink before any request", async () => {
+    for (const path of ["", ".", ".."])
+      await expect(getLink("tok", "p1", path)).rejects.toThrow("Invalid ID");
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it("encodes projectId in updateLink", async () => {
     await updateLink("tok", "p&1", 42, { name: "updated" });
     expect(mockFetch.mock.calls[0][0]).toContain("project_id=p%261");
@@ -283,6 +300,7 @@ describe("URL encoding", () => {
     const [url, opts] = mockFetch.mock.calls[0];
     expect(opts.method).toBe("DELETE");
     expect(url).toContain("/links/55?");
+    expect(JSON.parse(opts.body)).toEqual({ confirm: true });
     expect(url).toContain("project_id=proj1");
   });
 
@@ -291,6 +309,7 @@ describe("URL encoding", () => {
     const [url, opts] = mockFetch.mock.calls[0];
     expect(opts.method).toBe("DELETE");
     expect(url).toContain("/campaigns/42?");
+    expect(JSON.parse(opts.body)).toEqual({ confirm: true });
     expect(url).toContain("project_id=proj1");
   });
 
@@ -346,6 +365,24 @@ describe("error handling", () => {
     expect(err.message).toBe("Grovs rate limit reached. Try again in 12 seconds.");
   });
 
+  it("tells the user how to get write access on write_scope_required", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse(
+        {
+          error: "This connection is read-only. Reconnect Grovs and tick Allow changes.",
+          error_code: "write_scope_required",
+        },
+        403,
+      ),
+    );
+    const err = await projectPost("t", "p1", "dashboards", {}).catch((e) => e);
+    expect(err.status).toBe(403);
+    expect(err.code).toBe("write_scope_required");
+    expect(err.message).toBe(
+      "This connection is read-only. In your AI tool, disconnect Grovs and reconnect, then tick Allow changes on the consent screen.",
+    );
+  });
+
   it("keeps the backend message and code for other errors", async () => {
     mockFetch.mockResolvedValue(
       jsonResponse(
@@ -359,6 +396,15 @@ describe("error handling", () => {
     const err = await projectPost("t", "p1", "segments/estimate", {}).catch((e) => e);
     expect(err.code).toBe("segment_busy");
     expect(err.message).toBe("Too many segment queries are running; retry shortly.");
+  });
+
+  it("turns the bare no_north_star code into a friendly message", async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ error: "no_north_star" }, 404));
+    const err = await projectPost("t", "p1", "analytics/paths", {}).catch((e) => e);
+    expect(err.code).toBe("no_north_star");
+    expect(err.message).toBe(
+      "No north star is set — set one with set_north_star or in the dashboard.",
+    );
   });
 
   it("explains a JSON route-not-found 404 on a project route as an unavailable feature", async () => {
@@ -405,5 +451,105 @@ describe("projectPost", () => {
 
   it("exposes a heavy timeout above the 90s backend proxy limit", () => {
     expect(HEAVY_TIMEOUT_MS).toBeGreaterThan(90_000);
+  });
+});
+
+describe("write errors", () => {
+  it("asks for approval on confirmation_required", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse({ error: "Set confirm", error_code: "confirmation_required" }, 400),
+    );
+    const err = await projectRequest("t", "DELETE", "p1", "funnels/f1").catch((e) => e);
+    expect(err.code).toBe("confirmation_required");
+    expect(err.message).toContain("call again with confirm: true");
+  });
+
+  it("explains the messaging quota pause", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse({ error: "Messaging is paused", error_code: "quota_exceeded" }, 403),
+    );
+    const err = await projectPost("t", "p1", "push_campaigns/c1/send").catch((e) => e);
+    expect(err.message).toContain("over its free MAU quota");
+  });
+
+  it("shows the backend message on a 409 and on field_not_allowed", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ error: "Campaign has already been sent" }, 409));
+    expect((await projectPost("t", "p1", "x").catch((e) => e)).message).toBe(
+      "Campaign has already been sent",
+    );
+    mockFetch.mockResolvedValueOnce(
+      jsonResponse(
+        { error: "email is not available through MCP", error_code: "field_not_allowed" },
+        400,
+      ),
+    );
+    const err = await projectPost("t", "p1", "x").catch((e) => e);
+    expect(err.message).toBe("email is not available through MCP");
+    expect(err.code).toBe("field_not_allowed");
+  });
+});
+
+describe("projectRequest / instanceRequest", () => {
+  it("uses the given verb with a JSON body", async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ ok: true }));
+    await projectRequest("t", "PATCH", "p1", "funnels/f1", { name: "x" });
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe("https://api.test.com/api/v1/mcp/projects/p1/funnels/f1");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body)).toEqual({ name: "x" });
+  });
+
+  it("targets the instance root and subpaths", async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ ok: true }));
+    await instanceRequest("t", "PUT", "i/1", "", { name: "n" });
+    await instanceRequest("t", "POST", "i1", "members");
+    expect(mockFetch.mock.calls[0][0]).toBe("https://api.test.com/api/v1/mcp/instances/i%2F1");
+    expect(mockFetch.mock.calls[0][1].method).toBe("PUT");
+    expect(mockFetch.mock.calls[1][0]).toBe("https://api.test.com/api/v1/mcp/instances/i1/members");
+  });
+
+  it("keeps a plain 404 on instance and CE project routes", async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ error: "Not Found" }, 404));
+    expect((await instanceRequest("t", "POST", "i1", "members").catch((e) => e)).message).toBe(
+      "Not Found",
+    );
+    expect((await projectPost("t", "p1", "dashboards/list").catch((e) => e)).message).toBe(
+      "Not Found",
+    );
+  });
+
+  it("refuses dot path segments before fetching", async () => {
+    for (const [id, sub] of [
+      ["..", "funnels"],
+      ["p1", "funnels/.."],
+      ["p1", "funnels/"],
+    ]) {
+      const err = await projectRequest("t", "DELETE", id, sub).catch((e) => e);
+      expect(err.message).toBe("Invalid ID in request path");
+    }
+    expect((await instanceRequest("t", "DELETE", ".", "").catch((e) => e)).message).toBe(
+      "Invalid ID in request path",
+    );
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("treats 204 as an empty success", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 204,
+      json: () => Promise.reject(new SyntaxError("no body")),
+    });
+    expect(await projectRequest("t", "DELETE", "p1", "funnels/f1")).toEqual({});
+  });
+
+  it("handles a null JSON error body", async () => {
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+      statusText: "Internal Server Error",
+      json: () => Promise.resolve(null),
+    });
+    const err = await projectPost("t", "p1", "dashboards/list").catch((e) => e);
+    expect(err.message).toBe("Internal Server Error");
   });
 });
